@@ -220,3 +220,12 @@ test('a failed dataset in support view still shows its error and log', () => {
   const h = P.renderDatasetPage({ ...viewed, status: 'failed', export: [], error: 'zip is not a SMART backup', log_tail: 'the log' }, 'overview', {});
   assert.match(h, /support-line/); assert.match(h, /zip is not a SMART backup/); assert.match(h, /the log/);
 });
+
+test('a failed extraction offers its owner another upload, on the Overview where the failure is read', () => {
+  const P = at(load()), failed = { ...own, status: 'failed', error: 'boom', export: [], cas: [], upload: { present: true, expires_at: null } };
+  assert.match(P.renderDatasetPage(failed, 'overview', {}), /id="reuploadBtn"[^>]*>.*Upload a different backup/);
+  assert.match(P.renderDatasetPage({ ...failed, upload: { present: false } }, 'overview', {}), /id="reuploadBtn"/, 'also once the backup has gone');
+  assert.doesNotMatch(P.renderDatasetPage({ ...failed, mine: false, access: 'shared' }, 'overview', {}), /reuploadBtn/, 'the owner only');
+  assert.doesNotMatch(P.renderDatasetPage({ ...failed, status: 'ready', error: null }, 'overview', {}), /reuploadBtn/);
+  assert.doesNotMatch(P.renderDatasetPage({ ...failed, status: 'running', extract_held: true }, 'overview', {}), /reuploadBtn/);
+});
