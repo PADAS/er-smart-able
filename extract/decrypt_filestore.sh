@@ -33,7 +33,9 @@ while IFS= read -r -d '' f; do
   if [ -n "$SINGLE_CA" ]; then ca=$SINGLE_CA; dest="$OUT/$ca/$rel"; else ca=${rel%%/*}; dest="$OUT/$rel"; fi
   mkdir -p "$(dirname "$dest")"
   case $(hexbytes 4 "$f") in
-    ffd8*|8950*|2550*|4749*) cp "$f" "$dest"; plain=$((plain + 1)); continue ;;  # already plaintext jpg/png/pdf/gif
+    # already plaintext jpg/png/pdf/gif. All four bytes are tested: an encrypted file begins with its
+    # IV, which is random, and two bytes would be met by about one encrypted file in 16,000
+    ffd8ff*|89504e47|25504446|47494638) cp "$f" "$dest"; plain=$((plain + 1)); continue ;;
   esac
   iv=$(hexbytes 16 "$f")
   if [ ${#iv} -ne 32 ]; then echo "SKIP (too small): $rel"; fail=$((fail + 1)); continue; fi

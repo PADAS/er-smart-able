@@ -362,6 +362,15 @@ patrol's attachments too. None is on the job's disk. The rule is
 uuid as the key, the first 16 bytes the IV), in Python rather than
 openssl; a test decrypts the same files both ways.
 
+A file that is not encrypted is told by how it begins: as a JPEG, PNG,
+PDF or GIF does. The script tested two bytes. An encrypted file begins
+with its IV, which is random, so about one encrypted file in 16,000
+passed for plaintext and was copied as it was: unreadable, and counted
+as done. With 20,000 incident files that is about one a backup. Both
+now test the whole signature (3 to 8 bytes; the script its first four),
+and the job also tries such a file as an encrypted one and takes what
+comes out when that is itself an image or a PDF.
+
 The bundle lists an incident's attachments at the path they would have
 in it, and does not hold them: the job sets
 `SMART_ABLE_INCIDENT_FILES=apart`, which tells the export their absence

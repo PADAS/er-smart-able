@@ -115,27 +115,41 @@ def unpack_read(f, dest: Path) -> tuple:
     return took, left, left_bytes
 
 
-PLAIN_MAGIC = (b"\xff\xd8", b"\x89\x50", b"\x25\x50", b"\x47\x49")   # jpg, png, pdf, gif: as decrypt_filestore.sh tells them
+# How a file that is not encrypted is told: it begins as a JPEG, PNG, PDF or GIF does. The first bytes of
+# an encrypted file are its IV, which is random, so the test must be long enough that an IV does not
+# pass it by chance: two bytes would be met by about one encrypted file in 16,000, and a backup has
+# held 20,000. These are 3 to 8 bytes, and decrypt_filestore.sh tests the same first four.
+PLAIN_MAGIC = (b"\xff\xd8\xff", b"\x89PNG\r\n\x1a\n", b"%PDF-", b"GIF87a", b"GIF89a")
+
+
+def _is_plain(data: bytes) -> bool:
+    return data.startswith(PLAIN_MAGIC)
 
 
 def decrypt_attachment(data: bytes, ca_uuid: str):
     """One filestore file in the clear, or None when it cannot be decrypted. SMART encrypts an
     attachment with AES-128-CBC: the key is the conservation area's uuid as 16 bytes, the first 16
     bytes of the file are the IV. A file that is already an image or a PDF is left as it is. The rule
-    extract/decrypt_filestore.sh applies with openssl, here without a file on disk."""
-    if data[:2] in PLAIN_MAGIC:
-        return data
-    if len(data) < 16:
-        return None
-    from cryptography.hazmat.primitives import padding
-    from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
-    try:
-        d = Cipher(algorithms.AES(bytes.fromhex(ca_uuid)), modes.CBC(data[:16])).decryptor()
-        padded = d.update(data[16:]) + d.finalize()
-        u = padding.PKCS7(128).unpadder()
-        return u.update(padded) + u.finalize()
-    except ValueError:   # not a whole number of blocks, a wrong key, or a key that is not a uuid
-        return None
+    extract/decrypt_filestore.sh applies with openssl, here without a file on disk.
+
+    A file that begins as an image does is still tried as an encrypted one, and taken as that when
+    what comes out is itself an image or a PDF: its IV only happened to begin that way."""
+    def decrypted():
+        if len(data) < 16:
+            return None
+        from cryptography.hazmat.primitives import padding
+        from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
+        try:
+            d = Cipher(algorithms.AES(bytes.fromhex(ca_uuid)), modes.CBC(data[:16])).decryptor()
+            padded = d.update(data[16:]) + d.finalize()
+            u = padding.PKCS7(128).unpadder()
+            return u.update(padded) + u.finalize()
+        except ValueError:   # not a whole number of blocks, a wrong key, or a key that is not a uuid
+            return None
+    if _is_plain(data):
+        inner = decrypted()
+        return inner if inner is not None and _is_plain(inner) else data
+    return decrypted()
 
 
 def incident_file(member: str, export_ca: str | None = None):
