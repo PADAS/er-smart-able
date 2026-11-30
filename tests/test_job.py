@@ -215,7 +215,9 @@ def test_what_is_unpacked_of_the_filestore_is_what_the_decrypt_step_looks_for(tm
     """extract/decrypt_filestore.sh finds files by two -path patterns; a file it would find must be unpacked."""
     import re
     sh = (ROOT / "extract" / "decrypt_filestore.sh").read_text()
-    assert tuple(re.findall(r'-path "\*(/[^"]*?/)\*"', sh)) == job.FILESTORE_READ + job.FILESTORE_STORED
+    # each pattern's folder; the incidents' ends "*/*": a file straight under incidents/ is no incident's
+    assert tuple(re.findall(r'-path "\*(/[^"*]*/)\*', sh)) == job.FILESTORE_READ + job.FILESTORE_STORED
+    assert '-path "*/incidents/*/*"' in sh
     assert job.is_read("smartdb/seg0/patrol.dat") and job.is_read("a file named filestore") and job.is_read("x/filestore")
     assert not job.is_read("filestore/ca/patrolling/x.jpg") and not job.is_read("filestore/ca/intelligence2/other/x")
     assert job.is_read("data/filestore/ca/patrol/x") and job.is_read("filestore/patrol/x")
@@ -296,6 +298,9 @@ def test_which_files_are_an_incidents(tmp_path):
     # an export has no conservation area level: whose it is comes from conservationarea.dat
     assert job.incident_file("ca/filestore/incidents/w1/a.jpg") is None
     assert job.incident_file("ca/filestore/incidents/w1/a.jpg", CA) == (CA, "incidents/w1/a.jpg")
+    # SMART's report template sits beside the incidents' folders: no incident's file, so not stored and not a failure
+    assert job.incident_file(f"filestore/{CA}/incidents/incidentTemplate.rptdesign") is None
+    assert job.incident_file("ca/filestore/incidents/incidentTemplate.rptdesign", CA) is None
     (tmp_path / "x").mkdir(); (tmp_path / "x" / "conservationarea.dat").write_text(CA + "\r\nline 2\r\nName\r\n")
     assert job.export_ca_uuid(tmp_path) == CA and job.export_ca_uuid(tmp_path / "x" / "none") is None
 
@@ -317,6 +322,7 @@ def test_incident_attachments_are_stored_in_the_clear_where_the_filestore_has_th
     layout[f"filestore/{CA}/incidents/i1/big.jpeg"] = encrypted(b"\xff\xd8\xff the photo", CA)
     layout[f"filestore/{CA}/incidents/i1/ct_photo_0.png"] = b"\x89PNG\r\n\x1a\n plain already"
     layout[f"filestore/{CA}/incidents/i2/broken.bin"] = b"x" * 40   # not a whole number of blocks after the IV
+    layout[f"filestore/{CA}/incidents/incidentTemplate.rptdesign"] = b"<report/>"   # SMART's own, beside the folders: left alone
     store = SiteStore(backup_zip(tmp_path / "b.zip", layout))
     said = []
     counts = job.store_incident_files(store, "d1", "b.zip", say=lambda line, **_: said.append(line))

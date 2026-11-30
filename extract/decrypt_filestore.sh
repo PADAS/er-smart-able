@@ -44,5 +44,5 @@ while IFS= read -r -d '' f; do
   else
     rm -f "$dest"; echo "FAILED: $rel"; fail=$((fail + 1))
   fi
-done < <(find "$FS" \( -path "*/patrol/*" -o -path "*/intelligence2/attachments/*" -o -path "*/incidents/*" \) -type f -print0)
+done < <(find "$FS" \( -path "*/patrol/*" -o -path "*/intelligence2/attachments/*" -o -path "*/incidents/*/*" \) -type f -print0)
 echo "decrypted: $ok, copied plaintext: $plain, failed: $fail"
