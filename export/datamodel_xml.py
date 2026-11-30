@@ -205,8 +205,10 @@ def build_configurable_model_xml(db: SmartDb, cm_uuid: str) -> Tuple[str, List[s
     tree_el = {r["uuid"]: r for r in db.rows(f"SELECT n.uuid, n.keyid, n.hkey FROM {db.t('dm_attribute_tree')} n "
                                              f"JOIN {db.t('dm_attribute')} a ON a.uuid = n.attribute_uuid WHERE a.ca_uuid = ?", [ca_uuid])}
 
+    # SMART 8.1 dropped cm_node.use_single_gps_point; the attribute is then left out of the XML
+    single_gps = "use_single_gps_point" if "use_single_gps_point" in db.cols("cm_node") else "NULL"
     nodes = db.rows(f"SELECT uuid, category_uuid, parent_node_uuid, node_order, photo_allowed, photo_required, "
-                    f"collect_multiple_obs, use_single_gps_point, display_mode, imagetype FROM {db.t('cm_node')} "
+                    f"collect_multiple_obs, {single_gps} AS use_single_gps_point, display_mode, imagetype FROM {db.t('cm_node')} "
                     f"WHERE cm_uuid = ? ORDER BY node_order, uuid", [cm_uuid])
     node_children: Dict[Optional[str], list] = defaultdict(list)
     for n in nodes:
@@ -252,7 +254,8 @@ def build_configurable_model_xml(db: SmartDb, cm_uuid: str) -> Tuple[str, List[s
         common = ([("photoAllowed", _b(n["photo_allowed"])), ("photoRequired", _b(n["photo_required"]))]
                   + ([("displayMode", n["display_mode"])] if n["display_mode"] else [])
                   + [("id", hyphenate(n["uuid"])), ("collectMultipleObs", _b(n["collect_multiple_obs"])),
-                     ("useSingleGpsPoint", _b(n["use_single_gps_point"]))] + image_attrs(n, n["uuid"]))
+                     ] + ([("useSingleGpsPoint", _b(n["use_single_gps_point"]))] if n["use_single_gps_point"] is not None else [])
+                  + image_attrs(n, n["uuid"]))
         if cat:
             x.open("node", [("categoryKey", cat["keyid"]), ("categoryHkey", cat["hkey"]), ("dmUuid", cat["uuid"])] + common)
             if L.all(n["uuid"]):

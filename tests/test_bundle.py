@@ -303,3 +303,46 @@ def test_write_bundle_writes_the_tracks_by_patrol(smart_parquet, tmp_path):
     assert lines == build_tracks(db, CA_A, MANILA, [])["tracks"]
     assert m["counts"]["tracks"] == e["tracks"] and m["counts"]["track_points"] == e["points"]
     assert not (out / "tracks.json").exists()
+
+
+# ---- SMART 8.1: patrol types are a list the conservation area keeps, pointed at by uuid
+def _as_smart_8_1(parquet):
+    """Rewrite the fixture's tables to the shape SMART 8.1 stores them in."""
+    import duckdb
+    ground, air = "f" * 31 + "1", "f" * 31 + "2"
+    con = duckdb.connect()
+    q = lambda name: "'" + str(parquet / f"{name}.parquet") + "'"
+
+    def rewrite(name, select):
+        con.execute(f"CREATE OR REPLACE TABLE t AS {select}")
+        con.execute(f"COPY t TO {q(name)} (FORMAT parquet)")
+    code = f"CASE patrol_type WHEN 'GROUND' THEN '{ground}' WHEN 'AIR' THEN '{air}' END"
+    rewrite("patrol", f"SELECT * EXCLUDE (patrol_type, patrol_type_uuid), {code} AS patrol_type_uuid FROM {q('patrol')}")
+    rewrite("patrol_transport", f"SELECT * EXCLUDE (patrol_type), {code} AS patrol_type_uuid, 40::BIGINT AS max_speed FROM {q('patrol_transport')}")
+    rewrite("patrol_type", f"SELECT ca_uuid, lower(patrol_type) AS keyid, is_active, {code} AS uuid, NULL::VARCHAR AS icon_uuid FROM {q('patrol_type')}")
+    rewrite("cm_node", f"SELECT * EXCLUDE (use_single_gps_point) FROM {q('cm_node')}")
+
+
+def test_a_smart_8_1_database_is_exported_with_its_patrol_types_by_key(smart_parquet, tmp_path):
+    before = build_patrols(SmartDb(smart_parquet), CA_A, ZoneInfo("Asia/Manila"), None, None, [])
+    _as_smart_8_1(smart_parquet)
+    db = SmartDb(smart_parquet)
+    ref = build_reference(db, CA_A)
+    assert ref["patrol_types"] == [{"key": "air", "active": False, "max_speed": None}, {"key": "ground", "active": True, "max_speed": None}]
+    assert [(t["key"], t["patrol_type"]) for t in ref["transports"]] == [("foot", "ground")]
+    after = build_patrols(db, CA_A, ZoneInfo("Asia/Manila"), None, None, [])
+    assert [p["patrol_type"] for p in after["patrols"]] == ["ground", "ground"]
+    strip = lambda d: [{k: v for k, v in p.items() if k != "patrol_type"} for p in d["patrols"]]
+    assert strip(after) == strip(before), "nothing else about a patrol changes"
+
+
+def test_a_smart_8_1_configurable_model_is_written_without_the_attribute_it_no_longer_has(smart_parquet):
+    from export.datamodel_xml import build_configurable_model_xml
+    from tests.conftest import CM
+    with_it, _ = build_configurable_model_xml(SmartDb(smart_parquet), CM)
+    assert "useSingleGpsPoint=" in with_it
+    _as_smart_8_1(smart_parquet)
+    without, _ = build_configurable_model_xml(SmartDb(smart_parquet), CM)
+    assert "useSingleGpsPoint" not in without
+    import re
+    assert re.sub(r' useSingleGpsPoint="[a-z]+"', "", with_it) == without

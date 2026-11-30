@@ -48,13 +48,28 @@ def leg_day_span(day: date, start: Optional[time], end: Optional[time], zone: Zo
     return s, localize(datetime.combine(end_day, end), zone)
 
 
+def uuid_patrol_types(db: SmartDb) -> bool:
+    """Whether this database is SMART 8.1 or later in how it stores patrol types (see build_reference)."""
+    return "patrol_type" not in db.cols("patrol")
+
+
 def build_reference(db: SmartDb, ca_uuid: str) -> dict:
     L = db.labels(ca_uuid)
     ref: dict = {}
-    ref["patrol_types"] = [{"key": r["patrol_type"], "active": bool(r["is_active"]), "max_speed": r["max_speed"]}
-                           for r in db.rows(f"SELECT patrol_type, is_active, max_speed FROM {db.t('patrol_type')} WHERE ca_uuid = ? ORDER BY patrol_type", [ca_uuid])]
+    # Through SMART 8.0 a patrol type is one of three codes (GROUND, MARINE, AIR), stored by name on the
+    # patrol and the transport. 8.1 makes patrol types a list the conservation area keeps: patrol_type has
+    # a uuid and a keyid, the patrol and the transport point at it, and the speed limit moved to the transport.
+    if uuid_patrol_types(db):
+        ref["patrol_types"] = [{"key": r["keyid"], "active": bool(r["is_active"]), "max_speed": None}
+                               for r in db.rows(f"SELECT keyid, is_active FROM {db.t('patrol_type')} WHERE ca_uuid = ? ORDER BY keyid", [ca_uuid])]
+        transports = db.rows(f"SELECT t.uuid, t.keyid, pt.keyid AS patrol_type, t.is_active FROM {db.t('patrol_transport')} t "
+                             f"LEFT JOIN {db.t('patrol_type')} pt ON pt.uuid = t.patrol_type_uuid WHERE t.ca_uuid = ? ORDER BY t.keyid", [ca_uuid])
+    else:
+        ref["patrol_types"] = [{"key": r["patrol_type"], "active": bool(r["is_active"]), "max_speed": r["max_speed"]}
+                               for r in db.rows(f"SELECT patrol_type, is_active, max_speed FROM {db.t('patrol_type')} WHERE ca_uuid = ? ORDER BY patrol_type", [ca_uuid])]
+        transports = db.rows(f"SELECT uuid, keyid, patrol_type, is_active FROM {db.t('patrol_transport')} WHERE ca_uuid = ? ORDER BY keyid", [ca_uuid])
     ref["transports"] = [{"uuid": H(r["uuid"]), "key": r["keyid"], **_lab(L, r["uuid"]), "patrol_type": r["patrol_type"], "active": bool(r["is_active"])}
-                         for r in db.rows(f"SELECT uuid, keyid, patrol_type, is_active FROM {db.t('patrol_transport')} WHERE ca_uuid = ? ORDER BY keyid", [ca_uuid])]
+                         for r in transports]
     ref["mandates"] = [{"uuid": H(r["uuid"]), "key": r["keyid"], **_lab(L, r["uuid"]), "active": bool(r["is_active"])}
                        for r in db.rows(f"SELECT uuid, keyid, is_active FROM {db.t('patrol_mandate')} WHERE ca_uuid = ? ORDER BY keyid", [ca_uuid])]
     ref["stations"] = [{"uuid": H(r["uuid"]), **_lab(L, r["desc_uuid"]), "active": bool(r["is_active"])}
@@ -139,8 +154,10 @@ def build_patrols(db: SmartDb, ca_uuid: str, zone: ZoneInfo, attachments_root: O
         f"SELECT t.patrol_leg_day_uuid FROM {db.t('track')} t JOIN {db.t('patrol_leg_day')} d ON d.uuid = t.patrol_leg_day_uuid "
         f"JOIN {db.t('patrol_leg')} l ON l.uuid = d.patrol_leg_uuid JOIN {db.t('patrol')} p ON p.uuid = l.patrol_uuid WHERE p.ca_uuid = ?", [ca_uuid])}
 
-    patrols = db.rows(f"SELECT uuid, id, patrol_type, station_uuid, team_uuid, objective, comment, is_armed, start_date, end_date "
-                      f"FROM {db.t('patrol')} WHERE ca_uuid = ? ORDER BY start_date, id, uuid", [ca_uuid])
+    ptype = (f"(SELECT keyid FROM {db.t('patrol_type')} pt WHERE pt.uuid = p.patrol_type_uuid) AS patrol_type"
+             if uuid_patrol_types(db) else "p.patrol_type")
+    patrols = db.rows(f"SELECT p.uuid, p.id, {ptype}, p.station_uuid, p.team_uuid, p.objective, p.comment, p.is_armed, p.start_date, p.end_date "
+                      f"FROM {db.t('patrol')} p WHERE p.ca_uuid = ? ORDER BY p.start_date, p.id, p.uuid", [ca_uuid])
     legs: Dict[str, list] = defaultdict(list)
     for r in db.rows(f"SELECT l.uuid, l.patrol_uuid, l.id, l.transport_uuid, l.mandate_uuid, l.start_date, l.end_date FROM {db.t('patrol_leg')} l "
                      f"JOIN {db.t('patrol')} p ON p.uuid = l.patrol_uuid WHERE p.ca_uuid = ? ORDER BY l.start_date, l.id, l.uuid", [ca_uuid]):

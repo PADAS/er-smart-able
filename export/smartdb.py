@@ -70,6 +70,14 @@ class SmartDb:
     def has(self, table: str) -> bool:
         return (self.dir / f"{table}.parquet").exists()
 
+    def cols(self, table: str) -> set:
+        """A table's column names; empty when the table is not there. SMART's schema moves between
+        versions (8.1 renamed and dropped columns), and a query asks this before naming one that moved."""
+        key = ("cols", table)
+        if key not in self._cache:
+            self._cache[key] = {r["column_name"] for r in self.rows(f"DESCRIBE SELECT * FROM {self.t(table)}")} if self.has(table) else set()
+        return self._cache[key]
+
     def t(self, table: str) -> str:
         """SQL literal for a table's Parquet file, for use in FROM clauses."""
         p = self.dir / f"{table}.parquet"
