@@ -336,3 +336,24 @@ def test_a_backup_with_no_incident_files_stores_none(tmp_path):
     assert job.store_incident_files(store, "d1", "b.zip", say=lambda *a, **k: None) == {"stored": 0, "failed": 0, "bytes": 0}
     notzip = tmp_path / "x.zip"; notzip.write_bytes(b"junk")
     assert job.store_incident_files(SiteStore(notzip), "d1", "x.zip") == {}
+
+
+# ---- review of PR 59
+def test_an_export_whose_filestore_has_nothing_to_unpack_is_still_extracted(tmp_path):
+    """Its filestore folder is then not there at all, and ./smart-able must take that as no attachments."""
+    import re
+    import shutil
+    import subprocess
+    layout = {"ca/conservationarea.dat": b"x", "ca/database/smart.patrol.csv": b"t", "ca/filestore/incidents/w/i.jpg": b"i", "ca/filestore/maps/m.png": b"m"}
+    with open(backup_zip(tmp_path / "e.zip", layout), "rb") as f:
+        assert job.unpack_read(f, tmp_path / "out")[:2] == (2, 2)
+    assert not (tmp_path / "out" / "ca" / "filestore").exists()
+    script = (ROOT / "smart-able").read_text()
+    declared = re.search(r"^  local db exp (fs\S*) input", script, re.M)
+    assert declared and declared.group(1) == "fs=", "fs has a value from the start"
+    # the lines that read it, under the shell option the script runs with, in every bash here
+    body = 'set -euo pipefail; f() { local db exp fs= input ca_uuid=; exp=$1; [ -d "$exp/filestore" ] && fs=$exp/filestore; echo "filestore: ${fs:-none}"; if [ -n "$fs" ]; then echo decrypt; fi; }; f "$1"'
+    for sh in {shutil.which("bash"), "/opt/homebrew/bin/bash", "/usr/local/bin/bash"}:
+        if sh and Path(sh).exists():
+            r = subprocess.run([sh, "-c", body, "x", str(tmp_path / "out" / "ca")], capture_output=True, text=True)
+            assert r.returncode == 0 and r.stdout.strip() == "filestore: none", (sh, r.stderr)
