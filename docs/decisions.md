@@ -430,3 +430,26 @@ patrols' events and before the tracks.
 Not done: the Match rangers list counts a person's patrols and not the
 incidents they recorded, so someone who only recorded incidents is
 listed with no patrols.
+
+## 2026-11-30: Sensitive fields of an incident are migrated as they are
+
+Incident observations can hold personal data: in the human-wildlife
+conflict backup seen, a claimant's ID or passport number, bank name,
+branch and account details, phone number and postal address. They are
+copied to EarthRanger with every other field, and so are the claim's
+documents. Decided by Chris Doehring, 2026-11-30.
+
+Nothing is left out, masked or moved to a separate place, because
+EarthRanger has no way to show or hide a single field: who may see an
+event is decided by its event category, and whoever may see the event
+sees all of it.
+
+So the protection is the category's permissions on the site, which the
+migration does not set. A load puts every event type of an area into
+one category (`smart-<conservation area id>` unless another is
+entered), incidents and patrol observations alike. Where an area has
+both, whoever may see its patrol events may see its incidents' personal
+fields too.
+
+Before a load, the same fields are readable in the data browser by the
+dataset's owner and whoever it is shared with.
