@@ -52,7 +52,7 @@ El estado pasa a **requiere atención** y los hallazgos dicen qué hace falta. N
 
 ## 8. Cargar las patrullas
 
-Cuando la carga del modelo de datos esté **terminada**, inicie una segunda carga de la misma área de conservación en el mismo sitio, con **Qué cargar** en **El modelo de datos y las patrullas**. Deje las fechas vacías para cargar todas las patrullas, o indíquelas para traer primero unos meses.
+Cuando la carga del modelo de datos esté **terminada**, inicie una segunda carga de la misma área de conservación en el mismo sitio, con **Qué cargar** en **El modelo de datos, las patrullas y los incidentes**. Deje las fechas vacías para cargar todas las patrullas y todos los incidentes, o indíquelas para traer primero unos meses.
 
 Una carga larga sigue ejecutándose sola. La página de la carga muestra su progreso y el tiempo que falta; puede cerrar la página y volver más tarde.
 

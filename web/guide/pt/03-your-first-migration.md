@@ -52,7 +52,7 @@ O status passa a **precisa de atenção** e as constatações dizem o que é nec
 
 ## 8. Carregar as patrulhas
 
-Quando a carga do modelo de dados estiver **concluída**, inicie uma segunda carga da mesma área de conservação no mesmo site, com **O que carregar** definido como **O modelo de dados e as patrulhas**. Deixe as datas vazias para carregar todas as patrulhas, ou preencha-as para trazer primeiro alguns meses.
+Quando a carga do modelo de dados estiver **concluída**, inicie uma segunda carga da mesma área de conservação no mesmo site, com **O que carregar** definido como **O modelo de dados, as patrulhas e os incidentes**. Deixe as datas vazias para carregar todas as patrulhas e todos os incidentes, ou preencha-as para trazer primeiro alguns meses.
 
 Uma carga longa continua rodando sozinha. A página da carga mostra o progresso e o tempo restante; você pode fechar a página e voltar depois.
 

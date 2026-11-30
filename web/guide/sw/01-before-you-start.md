@@ -12,8 +12,9 @@ Unaipa chelezo au faili iliyohamishwa (export) kutoka SMART. Inasoma hifadhidata
 - **Mpangilio wa doria**: aina za doria, sehemu za kujaza za doria, na machaguo ya vituo.
 - **Askari wa uhifadhi**: mhusika mmoja wa EarthRanger kwa kila mfanyakazi wa SMART aliyewahi kufanya doria au ambaye bado ameajiriwa, ndani ya kundi (orodha ya askari) unalolichagua.
 - **Doria**: kila doria pamoja na vituo vyake (legs), wanachama wake, alama yake ya GPS, vielelezo vyake na picha zake.
+- **Matukio huru**: kila tukio lililorekodiwa nje ya doria, pamoja na vielelezo vyake, picha zake na hati zake.
 
-Unaweza kuingiza moduli data peke yake kwanza, au kupunguza doria ziwe za kipindi fulani cha tarehe. Angalia [Kuingiza seti ya data](../../help/sw/03-loading.md).
+Unaweza kuingiza moduli data peke yake kwanza, au kupunguza doria na matukio huru yawe ya kipindi fulani cha tarehe. Angalia [Kuingiza seti ya data](../../help/sw/03-loading.md).
 
 ## Haihamishi nini
 

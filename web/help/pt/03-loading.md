@@ -15,7 +15,7 @@ Uma execução percorre as etapas em ordem. Cada uma é idempotente: uma segunda
 | **Tipos de evento** | A categoria de eventos e um tipo de evento para cada categoria do SMART, com seus campos e suas listas de opções, a partir do modelo de dados (e do modelo configurável, se um foi escolhido). Os tipos existentes são atualizados, não duplicados. |
 | **Preparação de patrulhas** | Os tipos de patrulha, os campos universais de patrulha, os sujeitos guarda-parques (um para cada funcionário do SMART que patrulhou), a participação deles no grupo da lista de guarda-parques e as opções de base. Tudo o que a API não consegue fazer vira uma constatação: equipes, ícones, permissões. |
 | **Verificação prévia** | Não grava nada. Verifica se o site tem tudo de que as patrulhas precisam: tipos de patrulha, equipes, sujeitos, tipos de evento, campos. |
-| **Patrulhas** | As patrulhas em si, cada uma com suas pernas, seus membros, sua trilha e os eventos dos seus pontos de localização (waypoints). Um livro de registro anota cada patrulha quando ela chega, então uma execução pode ser retomada sem duplicar nada. |
+| **Patrulhas e incidentes** | As patrulhas em si, cada uma com suas pernas, seus membros, sua trilha e os eventos dos seus pontos de localização (waypoints), e os incidentes independentes, cada um como eventos fora de qualquer patrulha com suas fotos e seus documentos. Um livro de registro anota cada patrulha e cada incidente quando chegam, então uma execução pode ser retomada sem duplicar nada. |
 
 ## A regra de parada
 
@@ -70,10 +70,10 @@ A escolha abrange os tipos de evento e as suas listas de opções. Os tipos de p
 
 **O que carregar**, na caixa de diálogo da carga, tem duas opções.
 
-- **O modelo de dados e as patrulhas**, o padrão. Deixe **Patrulhas de** e **até** vazios para carregar todas as patrulhas, ou preencha um ou ambos para carregar só as patrulhas que começam nesses dias ou entre eles. As observações, as fotos e a trilha de uma patrulha vêm com ela. As datas são as da própria área de conservação, como o SMART as registrou. Uma patrulha que o SMART guardou sem data de início fica fora de qualquer intervalo. Um intervalo restringe só as patrulhas: a carga ainda configura todo o modelo de dados, então os passos que ela pede a um administrador, como criar equipes, abrangem todas as equipes da área de conservação, inclusive as que só patrulhas antigas usaram.
+- **O modelo de dados, as patrulhas e os incidentes**, o padrão. Deixe **Patrulhas e incidentes de** e **até** vazios para carregar todas as patrulhas e todos os incidentes independentes, ou preencha um ou ambos para carregar só as patrulhas que começam nesses dias ou entre eles e os incidentes registrados nesses dias ou entre eles. As observações, as fotos e a trilha de uma patrulha vêm com ela; as observações, as fotos e os documentos de um incidente vêm com ele. As datas são as da própria área de conservação, como o SMART as registrou. Uma patrulha que o SMART guardou sem data de início fica fora de qualquer intervalo. Um intervalo restringe só as patrulhas e os incidentes: a carga ainda configura todo o modelo de dados, então os passos que ela pede a um administrador, como criar equipes, abrangem todas as equipes da área de conservação, inclusive as que só patrulhas antigas usaram.
 - **Só o modelo de dados**: os tipos de evento, os tipos de patrulha e seus campos, os guarda-parques como sujeitos e a lista de guarda-parques. É o que uma equipe precisa para começar a patrulhar e registrar no EarthRanger sem trazer o histórico. A carga ainda para em tudo o que um administrador precisa fazer antes no site, como criar equipes.
 
-Uma carga posterior no mesmo site pode ampliar o intervalo ou acrescentar as patrulhas. O que já foi importado é pulado. A página da carga e a página **Cargas** do conjunto de dados informam o que cada carga gravou, por exemplo "Só o modelo de dados" ou "Patrulhas de 2023-01-01 a 2024-12-31".
+Uma carga posterior no mesmo site pode ampliar o intervalo ou acrescentar as patrulhas e os incidentes. O que já foi importado é pulado. A página da carga e a página **Cargas** do conjunto de dados informam o que cada carga gravou, por exemplo "Só o modelo de dados" ou "Patrulhas e incidentes de 2023-01-01 a 2024-12-31".
 
 ## Execuções longas e continuação
 

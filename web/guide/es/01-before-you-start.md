@@ -12,8 +12,9 @@ Usted le entrega una copia de seguridad o una exportación de SMART. La aplicaci
 - **La configuración de patrullas**: los tipos de patrullaje, los campos de patrulla y las opciones de estación.
 - **Los guardaparques**: un sujeto de EarthRanger por cada empleado de SMART que patrulló o que sigue empleado, en un grupo (la lista de guardaparques) que usted elige.
 - **Las patrullas**: cada patrulla con sus tramos, sus miembros, su trayecto GPS, sus observaciones y sus fotos.
+- **Los incidentes independientes**: cada incidente registrado fuera de una patrulla, con sus observaciones, sus fotos y sus documentos.
 
-Puede cargar primero el modelo de datos solo, o limitar las patrullas a un intervalo de fechas. Consulte [Cargar un conjunto de datos](../../help/es/03-loading.md).
+Puede cargar primero el modelo de datos solo, o limitar las patrullas y los incidentes a un intervalo de fechas. Consulte [Cargar un conjunto de datos](../../help/es/03-loading.md).
 
 ## Qué no migra
 

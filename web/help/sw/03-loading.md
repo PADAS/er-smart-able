@@ -15,7 +15,7 @@ Utekelezaji unapitia hatua kwa mpangilio. Kila hatua inaweza kurudiwa bila madha
 | **Aina za matukio** | Kategoria ya matukio na aina moja ya tukio kwa kila kategoria ya SMART, pamoja na sehemu zake za kujaza na orodha zake za machaguo, kutoka kwenye moduli data (na modeli inayoweza kusanidiwa, kama ilichaguliwa). Aina zilizopo zinasasishwa, hazirudufishwi. |
 | **Maandalizi ya doria** | Aina za doria, sehemu za jumla za kujaza za doria, wahusika askari (mmoja kwa kila mfanyakazi wa SMART aliyefanya doria), uanachama wao katika kundi la orodha ya askari, na machaguo ya vituo (stations). Chochote ambacho API haiwezi kufanya kinakuwa tokeo: timu, aikoni, ruhusa. |
 | **Ukaguzi wa awali** | Hauandiki chochote. Unakagua kwamba tovuti ina kila kitu ambacho doria zinahitaji: aina za doria, timu, wahusika, aina za matukio, sehemu za kujaza. |
-| **Doria** | Doria zenyewe, kila moja ikiwa na vituo vyake vya doria (legs), wanachama wake, alama yake na matukio kutoka kwenye vielekezi (waypoints) vyake. Daftari la kumbukumbu linaandika kila doria inapofika, kwa hiyo utekelezaji unaweza kuendelezwa bila kurudufisha chochote. |
+| **Doria na matukio huru** | Doria zenyewe, kila moja ikiwa na vituo vyake vya doria (legs), wanachama wake, alama yake na matukio kutoka kwenye vielekezi (waypoints) vyake, na matukio huru, kila moja likiwa matukio yasiyo ndani ya doria yoyote pamoja na picha na hati zake. Daftari la kumbukumbu linaandika kila doria na kila tukio huru linapofika, kwa hiyo utekelezaji unaweza kuendelezwa bila kurudufisha chochote. |
 
 ## Kanuni ya kusimama
 
@@ -70,10 +70,10 @@ Chaguo hili linahusu aina za matukio na orodha zake za machaguo. Aina za doria n
 
 **Cha kuingiza**, kwenye kisanduku cha mazungumzo cha uingizaji, ina machaguo mawili.
 
-- **Moduli data na doria**, ambalo ndilo chaguo-msingi. Acha **Doria kuanzia** na **hadi** wazi ili kuingiza kila doria, au jaza moja au zote mbili ili kuingiza tu doria zinazoanza siku hizo au kati yake. Vielelezo, picha na alama ya doria vinakuja pamoja nayo. Tarehe ni za eneo la hifadhi lenyewe, jinsi SMART ilivyozirekodi. Doria ambayo SMART iliihifadhi bila tarehe ya kuanza inaachwa nje ya kipindi chochote. Kipindi kinapunguza doria tu: uingizaji bado unaweka moduli data nzima, kwa hiyo hatua unazomwomba msimamizi azifanye, kama kuunda timu, zinahusu kila timu ya eneo la hifadhi, zikiwemo timu zilizotumiwa na doria za zamani tu.
+- **Moduli data, doria na matukio huru**, ambalo ndilo chaguo-msingi. Acha **Doria na matukio huru kuanzia** na **hadi** wazi ili kuingiza kila doria na kila tukio huru, au jaza moja au zote mbili ili kuingiza tu doria zinazoanza siku hizo au kati yake na matukio huru yaliyorekodiwa siku hizo au kati yake. Vielelezo, picha na alama ya doria vinakuja pamoja nayo; vielelezo, picha na hati za tukio huru vinakuja pamoja nalo. Tarehe ni za eneo la hifadhi lenyewe, jinsi SMART ilivyozirekodi. Doria ambayo SMART iliihifadhi bila tarehe ya kuanza inaachwa nje ya kipindi chochote. Kipindi kinapunguza doria na matukio huru tu: uingizaji bado unaweka moduli data nzima, kwa hiyo hatua unazomwomba msimamizi azifanye, kama kuunda timu, zinahusu kila timu ya eneo la hifadhi, zikiwemo timu zilizotumiwa na doria za zamani tu.
 - **Moduli data pekee**: aina za matukio, aina za doria na sehemu zake za kujaza, askari wakiwa wahusika, na orodha ya askari. Hicho ndicho timu inachohitaji ili kuanza kufanya doria na kurekodi kwenye EarthRanger bila kuleta historia yake. Uingizaji bado unasimama kwenye jambo lolote ambalo msimamizi lazima alifanye kwanza kwenye tovuti, kama kuunda timu.
 
-Uingizaji wa baadaye kwenye tovuti ileile unaweza kupanua kipindi au kuongeza doria. Chochote kilichokwisha kuingizwa kinarukwa. Ukurasa wa uingizaji na ukurasa wa **Uingizaji** wa seti ya data zinataja kile ambacho kila uingizaji uliandika, kwa mfano "Moduli data pekee" au "Doria kuanzia 2023-01-01 hadi 2024-12-31".
+Uingizaji wa baadaye kwenye tovuti ileile unaweza kupanua kipindi au kuongeza doria na matukio huru. Chochote kilichokwisha kuingizwa kinarukwa. Ukurasa wa uingizaji na ukurasa wa **Uingizaji** wa seti ya data zinataja kile ambacho kila uingizaji uliandika, kwa mfano "Moduli data pekee" au "Doria na matukio huru kuanzia 2023-01-01 hadi 2024-12-31".
 
 ## Utekelezaji mrefu na mwendelezo
 

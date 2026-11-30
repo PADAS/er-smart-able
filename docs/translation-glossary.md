@@ -222,7 +222,7 @@ The guide names these as the app shows them. Keep the two in step.
 | Add site | Ajouter le site | Agregar sitio | Adicionar site | Ongeza tovuti | site dialog button |
 | Remove (a site) | Retirer | Quitar | Remover | Ondoa | sites page button |
 | What to load | Que charger | Qué cargar | O que carregar | Cha kuingiza | load dialog field |
-| The data model and patrols | Le modèle de données et les patrouilles | El modelo de datos y las patrullas | O modelo de dados e as patrulhas | Moduli data na doria | load dialog choice |
+| The data model, patrols and incidents | Le modèle de données, les patrouilles et les incidents | El modelo de datos, las patrullas y los incidentes | O modelo de dados, as patrulhas e os incidentes | Moduli data, doria na matukio huru | load dialog choice |
 | The data model only | Le modèle de données seulement | Solo el modelo de datos | Só o modelo de dados | Moduli data pekee | load dialog choice |
 | Make the plan | Établir le plan | Hacer el plan | Fazer o plano | Tengeneza mpango | load dialog button |
 | Confirm and load | Confirmer et charger | Confirmar y cargar | Confirmar e carregar | Thibitisha na uingize | load page button |

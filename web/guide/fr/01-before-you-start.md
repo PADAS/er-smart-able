@@ -12,8 +12,9 @@ Vous lui donnez une sauvegarde ou un export de SMART. Elle lit la base de donné
 - **La configuration des patrouilles** : les types de patrouille, les champs de patrouille et les choix de station.
 - **Les écogardes** : un sujet EarthRanger par employé SMART qui a patrouillé ou qui est encore en poste, dans un groupe (la liste des écogardes) que vous choisissez.
 - **Les patrouilles** : chaque patrouille avec ses étapes, ses membres, son tracé GPS, ses observations et ses photos.
+- **Les incidents indépendants** : chaque incident enregistré hors patrouille, avec ses observations, ses photos et ses documents.
 
-Vous pouvez d'abord charger le modèle de données seul, ou limiter les patrouilles à une période. Voir [Charger un jeu de données](../../help/fr/03-loading.md).
+Vous pouvez d'abord charger le modèle de données seul, ou limiter les patrouilles et les incidents à une période. Voir [Charger un jeu de données](../../help/fr/03-loading.md).
 
 ## Ce qu'elle ne migre pas
 

@@ -593,14 +593,14 @@ def create_load(id: str, req: LoadCreate, user=Depends(current_user)):
         raise ApiError(400, "no_bundle", "No migration bundle for that conservation area; re-extract the dataset")
     scope = req.options.get("scope") or "all"
     if scope not in LOAD_SCOPES:
-        raise ApiError(400, "scope_invalid", "What to load must be the data model only, or the data model and patrols")
+        raise ApiError(400, "scope_invalid", "What to load must be the data model only, or the data model, patrols and incidents")
     since, until = _window_date(req.options.get("since"), "start"), _window_date(req.options.get("until"), "end")
     if scope == "datamodel" and (since or until):
-        raise ApiError(400, "window_without_patrols", "A date window applies to patrols; a data-model-only load has none")
+        raise ApiError(400, "window_without_patrols", "A date window applies to patrols and incidents; a data-model-only load has none")
     if since and until and since > until:
         raise ApiError(400, "window_reversed", "The window's start is after its end")
-    if scope == "all" and not entry.get("patrols"):
-        raise ApiError(400, "no_patrols", "That conservation area has no patrols to load; load the data model only")
+    if scope == "all" and not entry.get("patrols") and not entry.get("incidents"):   # an area of incidents alone has those to load
+        raise ApiError(400, "no_patrols", "That conservation area has no patrols or incidents to load; load the data model only")
     language = req.options.get("language") or entry.get("default_language")
     if language not in entry.get("languages", []):
         raise ApiError(400, "language_not_in_bundle", f"Language {language!r} is not in the bundle", language=language)

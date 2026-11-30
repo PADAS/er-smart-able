@@ -12,8 +12,9 @@ You give it a backup or export from SMART. It reads the SMART database, shows yo
 - **Patrol setup**: patrol types, the patrol fields, and the station choices.
 - **Rangers**: one EarthRanger subject per SMART employee who patrolled or is still employed, in a roster group you choose.
 - **Patrols**: each patrol with its legs, members, GPS track, observations and photos.
+- **Independent incidents**: each incident recorded outside a patrol, with its observations, photos and documents.
 
-You can load the data model on its own first, or limit the patrols to a range of dates. See [Loading a dataset](../help/03-loading.md).
+You can load the data model on its own first, or limit the patrols and incidents to a range of dates. See [Loading a dataset](../help/03-loading.md).
 
 ## What it does not migrate
 

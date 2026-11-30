@@ -12,8 +12,9 @@ Você entrega a ele um backup ou uma exportação do SMART. Ele lê o banco de d
 - **A configuração de patrulhas**: os tipos de patrulha, os campos de patrulha e as opções de base.
 - **Os guarda-parques**: um sujeito do EarthRanger para cada funcionário do SMART que patrulhou ou que continua empregado, em um grupo (a lista de guarda-parques) que você escolhe.
 - **As patrulhas**: cada patrulha com suas pernas, seus membros, sua trilha de GPS, suas observações e suas fotos.
+- **Os incidentes independentes**: cada incidente registrado fora de uma patrulha, com suas observações, suas fotos e seus documentos.
 
-Você pode carregar primeiro só o modelo de dados, ou limitar as patrulhas a um intervalo de datas. Consulte [Carregar um conjunto de dados](../../help/pt/03-loading.md).
+Você pode carregar primeiro só o modelo de dados, ou limitar as patrulhas e os incidentes a um intervalo de datas. Consulte [Carregar um conjunto de dados](../../help/pt/03-loading.md).
 
 ## O que ele não migra
 

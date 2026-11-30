@@ -52,7 +52,7 @@ Le statut devient **intervention nécessaire** et les constats indiquent ce qu'i
 
 ## 8. Charger les patrouilles
 
-Lorsque le chargement du modèle de données est **terminé**, lancez un second chargement de la même zone de conservation dans le même site, avec **Que charger** réglé sur **Le modèle de données et les patrouilles**. Laissez les dates vides pour charger toutes les patrouilles, ou renseignez-les pour transférer d'abord quelques mois.
+Lorsque le chargement du modèle de données est **terminé**, lancez un second chargement de la même zone de conservation dans le même site, avec **Que charger** réglé sur **Le modèle de données, les patrouilles et les incidents**. Laissez les dates vides pour charger toutes les patrouilles et tous les incidents, ou renseignez-les pour transférer d'abord quelques mois.
 
 Un long chargement continue de s'exécuter tout seul. La page du chargement montre sa progression et le temps restant ; vous pouvez fermer la page et y revenir.
 
