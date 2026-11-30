@@ -193,6 +193,8 @@
     "b": "{{n}} B",
     "patrols_one": "{{count}} patrulha",
     "patrols_other": "{{count}} patrulhas",
+    "incidents_one": "{{count}} incidente",
+    "incidents_other": "{{count}} incidentes",
     "waypoints_one": "{{count}} ponto de localização",
     "waypoints_other": "{{count}} pontos de localização",
     "hoursMinutes": "{{h}} h {{m}} min",
@@ -453,6 +455,11 @@
         "title_one": "{{count}} patrulha não pôde ser importada",
         "title_other": "{{count}} patrulhas não puderam ser importadas",
         "fix": "Leia cada erro abaixo. Se ele citar uma equipe, um sujeito ou um tipo de evento que falta, corrija isso no site e depois pressione Continuar. Só essas patrulhas são tentadas de novo."
+      },
+      "incidents_failed": {
+        "title_one": "{{count}} incidente não pôde ser importado",
+        "title_other": "{{count}} incidentes não puderam ser importados",
+        "fix": "Leia cada erro abaixo. Se ele citar um sujeito ou um tipo de evento que falta, corrija isso no site e depois pressione Continuar. Só esses incidentes são tentados de novo."
       }
     },
     "datamodel": {
@@ -478,6 +485,8 @@
     "title": "Progresso",
     "of_one": "{{done}} de {{count}} patrulha",
     "of_other": "{{done}} de {{count}} patrulhas",
+    "incidentsOf_one": "{{done}} de {{count}} incidente",
+    "incidentsOf_other": "{{done}} de {{count}} incidentes",
     "failed": "{{n}} com falha",
     "alreadyThere": "{{n}} já existentes",
     "continued_one": "Continuou {{count}} vez além do limite do trabalho.",
@@ -490,9 +499,10 @@
     "backfilled": "{{count}} deles, de uma carga anterior, receberam o autor agora",
     "tracks": "Trilhas: {{of}}",
     "events": "Eventos: {{of}}",
+    "incidents": "Incidentes: {{of}}",
     "rate": "{{rate}} por minuto",
     "left": "faltam cerca de {{dur}}",
-    "leftPhase": "faltam cerca de {{dur}} nesta fase, depois as trilhas"
+    "leftPhase": "faltam cerca de {{dur}} nesta fase, depois o restante"
   },
   "plan": {
     "title": "Plano",

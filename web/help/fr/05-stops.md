@@ -129,6 +129,10 @@ Un avertissement. smart-able a noté des choses au sujet des données en écriva
 
 Chaque patrouille en échec est listée avec son erreur. La plupart des erreurs nomment quelque chose qui manque sur le site : une équipe, un sujet, un type d'événement. Corrigez cela, puis **Continuer** ; seules les patrouilles en échec sont réessayées. Un `500` sur un identifiant de patrouille déjà présent sur le site est EarthRanger qui refuse un doublon ; la nouvelle tentative lit la patrouille existante et poursuit.
 
+### Des incidents n'ont pas pu être importés {#finding-incidents_failed}
+
+Chaque incident en échec est listé avec son erreur. Un incident est un enregistrement que SMART garde en dehors de toute patrouille ; il est écrit sous la forme d'un événement EarthRanger pour chacune de ses observations. La plupart des erreurs nomment quelque chose qui manque sur le site : un sujet, un type d'événement. Corrigez cela, puis **Continuer** ; seuls les incidents en échec sont réessayés.
+
 ### Le jeton du site ne fonctionne plus {#finding-site_token_rejected}
 
 Le site a refusé le jeton ; rien n'a donc été écrit. Retirez le site, enregistrez-le de nouveau avec un jeton valable, et lancez un nouveau chargement.

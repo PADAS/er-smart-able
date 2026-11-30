@@ -129,6 +129,10 @@ Ni onyo. smart-able iliandika mambo kuhusu data ilipoandika kifurushi. Yameorodh
 
 Kila doria iliyoshindwa inaorodheshwa pamoja na hitilafu yake. Hitilafu nyingi zinataja kitu kinachokosekana kwenye tovuti: timu, mhusika, aina ya tukio. Rekebisha hayo, kisha bonyeza **Endelea**; ni doria zilizoshindwa tu zinazojaribiwa tena. `500` kwenye kitambulisho cha doria ambacho tayari kipo kwenye tovuti ni EarthRanger ikikataa nakala rudufu; jaribio jipya linasoma doria iliyopo na kuendelea.
 
+### Matukio huru yalishindwa kuingizwa {#finding-incidents_failed}
+
+Kila tukio huru lililoshindwa limeorodheshwa pamoja na hitilafu yake. Tukio huru ni rekodi ambayo SMART inaihifadhi nje ya doria yoyote; linaandikwa kama tukio moja la EarthRanger kwa kila uchunguzi wake. Hitilafu nyingi hutaja kitu kinachokosekana kwenye tovuti: mhusika, aina ya tukio. Rekebisha hayo, kisha **Endelea**; ni matukio huru yaliyoshindwa tu yanayojaribiwa tena.
+
 ### Tokeni ya tovuti haifanyi kazi tena {#finding-site_token_rejected}
 
 Tovuti ilikataa tokeni, kwa hiyo hakuna kilichoandikwa. Ondoa tovuti, isajili upya kwa tokeni inayofanya kazi, kisha anzisha uingizaji mpya.

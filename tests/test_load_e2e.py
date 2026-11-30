@@ -625,3 +625,28 @@ def test_an_update_load_removes_it(smart_parquet, tmp_path, load_job):
     assert "site_note" not in _props(site, value) and site.event_types()[value]["is_active"]
     assert site._choices[renamed]["display"] != "Renamed on the site"
     assert site._choices[off_option]["is_active"]
+
+
+# ---- independent incidents, through the real er-smart-sync (0.16.0 reads them)
+def test_a_plan_counts_the_areas_incidents_and_a_window_selects_them_by_their_own_day(smart_parquet, tmp_path, monkeypatch):
+    from tests.test_bundle import INC, _with_an_incident
+    _with_an_incident(smart_parquet)   # one incident, on 2021-06-01, recorded by someone who never patrolled
+    load = _plan(smart_parquet, tmp_path, monkeypatch)
+    assert load["plan"]["incidents"] == {"total": 1, "already_done": 0}
+    assert load["stages"]["import"]["metrics"]["incidents_planned"] == 1
+    # whoever recorded it is planned a subject, so its event will say who reported it: no finding about that
+    assert not [f for f in load["findings"] if f["code"] == "observers"], [f["title"] for f in load["findings"]]
+
+
+def test_a_window_before_the_incident_leaves_it_out(smart_parquet, tmp_path, monkeypatch):
+    from tests.test_bundle import _with_an_incident
+    _with_an_incident(smart_parquet)
+    load = _plan(smart_parquet, tmp_path, monkeypatch, until="2019-12-31")
+    assert "incidents" not in load["plan"] and load["plan"]["patrols"]["total"] == 2
+
+
+def test_a_data_model_only_load_plans_no_incidents(smart_parquet, tmp_path, monkeypatch):
+    from tests.test_bundle import _with_an_incident
+    _with_an_incident(smart_parquet)
+    load = _plan(smart_parquet, tmp_path, monkeypatch, scope="datamodel")
+    assert "incidents" not in load["plan"]
