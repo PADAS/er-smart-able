@@ -253,3 +253,8 @@ test('the load dialog names an area by its patrols, and its incidents when it ha
   assert.equal(P.areaSummary({ patrols: 0, incidents: 2507 }), '0 patrols, 2,507 incidents');
   assert.equal(P.areaSummary({ patrols: 12, incidents: 0 }), '12 patrols');
 });
+
+test('an area of incidents alone has history to load, so the dialog does not fall back to the data model only', () => {
+  assert.equal(P.hasHistory({ patrols: 0, incidents: 2507 }), true); assert.equal(P.hasHistory({ patrols: 5 }), true);
+  assert.equal(P.hasHistory({ patrols: 0, incidents: 0 }), false); assert.equal(P.hasHistory({ patrols: 0 }), false);
+});

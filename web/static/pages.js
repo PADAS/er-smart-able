@@ -237,6 +237,10 @@ function browseLink(d) {
     (currentLang() !== 'en' ? ' <span class="tiny">' + T('dataset.browseInEnglish') + '</span>' : '');
 }
 
+// whether an area has anything beside its data model to load: patrols, or independent incidents. The load dialog
+// offers "the data model only" by itself to an area with neither, as the server does (no_patrols).
+function hasHistory(e) { return !!(e && (e.patrols || e.incidents)); }
+
 // what an area holds, in a few words (HTML), for the load dialog's list of areas: its patrols, and its incidents when it has some
 function areaSummary(e) {
   return tn('units.patrols', Number(e.patrols || 0)) + (e.incidents ? ', ' + tn('units.incidents', Number(e.incidents)) : '');
