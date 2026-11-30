@@ -277,3 +277,21 @@ Not checked: that the new file is the same SMART database. The dialog
 says to use a new dataset for a different one. A different database
 would leave loads listed for conservation areas the dataset no longer
 has.
+
+## 2026-11-30: An extraction whose job died is marked failed when its page is read
+
+A job that is killed outright (out of memory or disk, its time limit)
+records nothing, and the dataset read "running" until the hold lapsed,
+2.5 hours on. Found when a 19.9 GB backup was uploaded: the job has
+16 GB, which on Cloud Run is also its disk, and it died in the download.
+
+When a dataset's page is read and it is still queued or running, the app
+asks Cloud Run about the execution it names. If that has ended without
+succeeding, the dataset is marked failed with what Cloud Run says of it,
+in a transaction that checks it still names that execution and is still
+waiting. Claiming a new run clears the execution, so a new run is never
+failed for the one before it. The list of datasets does not ask: one
+lookup per dataset per reader is kept to the page where someone waits.
+
+`roles/run.developer`, which the runtime account has to start the job,
+also reads executions. No change to the infrastructure.
