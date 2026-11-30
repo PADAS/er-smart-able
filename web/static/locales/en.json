@@ -278,7 +278,9 @@
       "preflight": "{{blocking}}, {{warnings}}",
       "preflightPatrols": "{{blocking}}, {{warnings}} · {{patrols}} checked",
       "toLoad": "{{patrols}} to load",
-      "toLoadDone": "{{patrols}} to load, {{done}} already done"
+      "toLoadDone": "{{patrols}} to load, {{done}} already done",
+      "incidentsToLoad": "{{incidents}} to load",
+      "incidentsToLoadDone": "{{incidents}} to load, {{done}} already done"
     }
   },
   "findings": {
@@ -534,7 +536,10 @@
     "patrolsLine": "{{total}} · {{events}} · {{points}}",
     "patrolsFrom": "{{total}} from {{first}} to {{last}} · {{events}} · {{points}}",
     "patrolsDone": "{{total}}, {{done}} already imported · {{events}} · {{points}}",
-    "patrolsFromDone": "{{total}} from {{first}} to {{last}}, {{done}} already imported · {{events}} · {{points}}"
+    "patrolsFromDone": "{{total}} from {{first}} to {{last}}, {{done}} already imported · {{events}} · {{points}}",
+    "incidents": "Incidents",
+    "incidentsLine": "{{total}} · {{events}}",
+    "incidentsDone": "{{total}}, {{done}} already imported · {{events}}"
   },
   "retry": {
     "note": "Could not refresh; retrying…"

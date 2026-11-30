@@ -632,7 +632,7 @@ def test_a_plan_counts_the_areas_incidents_and_a_window_selects_them_by_their_ow
     from tests.test_bundle import INC, _with_an_incident
     _with_an_incident(smart_parquet)   # one incident, on 2021-06-01, recorded by someone who never patrolled
     load = _plan(smart_parquet, tmp_path, monkeypatch)
-    assert load["plan"]["incidents"] == {"total": 1, "already_done": 0}
+    assert load["plan"]["incidents"] == {"total": 1, "already_done": 0, "events": 1}
     assert load["stages"]["import"]["metrics"]["incidents_planned"] == 1
     # whoever recorded it is planned a subject, so its event will say who reported it: no finding about that
     assert not [f for f in load["findings"] if f["code"] == "observers"], [f["title"] for f in load["findings"]]

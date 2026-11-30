@@ -474,6 +474,8 @@ function stageSummary(stage, row, l, active) {
   } else if (stage === 'import') {
     if (dry) {
       if ('planned' in m) parts.push(m.already_done ? T('stages.summary.toLoadDone', { done: fmtNum(m.already_done) }, { patrols: tn('units.patrols', m.planned) }) : T('stages.summary.toLoad', null, { patrols: tn('units.patrols', m.planned) }));
+      // the independent incidents the run would write too: said even where the window holds no patrol
+      if (m.incidents_planned) parts.push(m.incidents_already_done ? T('stages.summary.incidentsToLoadDone', { done: fmtNum(m.incidents_already_done) }, { incidents: tn('units.incidents', m.incidents_planned) }) : T('stages.summary.incidentsToLoad', null, { incidents: tn('units.incidents', m.incidents_planned) }));
     } else if (hasProgress(l.progress)) parts.push(importSummary(l, active && row.status === 'running'));
   }
   return parts.join(' · ');
@@ -587,6 +589,7 @@ function renderPlan(plan) {
       (more ? '<li class="tiny">' + T('plan.more', { n: more }) + '</li>' : '') + '</ul></details>';
   };
   const p = plan.patrols;   // absent from a data-model-only plan
+  const inc = plan.incidents && plan.incidents.total ? plan.incidents : null;
   const roster = plan.roster || {};
   const rosterAdd = roster.group ? T('plan.rosterGroupAdd', { group: roster.group, n: roster.add || 0 }) : T('plan.rosterAdd', { n: roster.add || 0 });
   // the line's wording depends on whether the plan has a date window and patrols already imported
@@ -596,5 +599,8 @@ function renderPlan(plan) {
     '<div><b>' + T('plan.universalFields') + '</b> ' + esc(plan.universal_patrol_fields) + '</div>' + group(T('plan.choices'), plan.choices) + group(T('plan.subjects'), plan.subjects, { noIdOnCreate: true }) +
     '<div><b>' + T('plan.roster') + '</b> ' + rosterAdd + '</div>' +
     (!p ? '<div><b>' + T('plan.patrols') + '</b> <span class="tiny">' + T('plan.none') + '</span></div>' :
-    '<div><b>' + T('plan.patrols') + '</b> ' + patrolsLine(p) + '</div>');
+    '<div><b>' + T('plan.patrols') + '</b> ' + patrolsLine(p) + '</div>') +
+    // independent incidents: only in the plan of an area that has some in the window
+    (inc ? '<div><b>' + T('plan.incidents') + '</b> ' + T(inc.already_done ? 'plan.incidentsDone' : 'plan.incidentsLine',
+      { total: fmtNum(inc.total || 0), done: fmtNum(inc.already_done || 0) }, { events: tn('units.observations', inc.events || 0) }) + '</div>' : '');
 }

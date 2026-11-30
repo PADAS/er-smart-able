@@ -278,7 +278,9 @@
       "preflight": "{{blocking}}, {{warnings}}",
       "preflightPatrols": "{{blocking}}, {{warnings}} · verificação de {{patrols}}",
       "toLoad": "{{patrols}} a carregar",
-      "toLoadDone": "{{patrols}} a carregar, já carregadas: {{done}}"
+      "toLoadDone": "{{patrols}} a carregar, já carregadas: {{done}}",
+      "incidentsToLoad": "{{incidents}} a carregar",
+      "incidentsToLoadDone": "{{incidents}} a carregar, já carregados: {{done}}"
     }
   },
   "findings": {
@@ -534,7 +536,10 @@
     "patrolsLine": "{{total}} · {{events}} · {{points}}",
     "patrolsFrom": "{{total}} de {{first}} a {{last}} · {{events}} · {{points}}",
     "patrolsDone": "{{total}}, já importadas: {{done}} · {{events}} · {{points}}",
-    "patrolsFromDone": "{{total}} de {{first}} a {{last}}, já importadas: {{done}} · {{events}} · {{points}}"
+    "patrolsFromDone": "{{total}} de {{first}} a {{last}}, já importadas: {{done}} · {{events}} · {{points}}",
+    "incidents": "Incidentes",
+    "incidentsLine": "{{total}} · {{events}}",
+    "incidentsDone": "{{total}}, já importados: {{done}} · {{events}}"
   },
   "retry": {
     "note": "Não foi possível atualizar; tentando de novo…"

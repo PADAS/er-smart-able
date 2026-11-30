@@ -814,8 +814,9 @@ def test_while_incidents_are_written_the_progress_counts_incidents(env):
 
 def test_a_plan_says_how_many_incidents_it_would_import(env):
     rc, load, _ = _run(env, "plan", WithIncidents(), "planning")
-    assert load["status"] == "planned" and load["plan"]["incidents"] == {"total": 3, "already_done": 0}
-    assert load["stages"]["import"]["metrics"]["incidents_planned"] == 3
+    assert load["status"] == "planned" and load["plan"]["incidents"] == {"total": 3, "already_done": 0, "events": 4}
+    m = load["stages"]["import"]["metrics"]
+    assert (m["incidents_planned"], m["incidents_already_done"]) == (3, 0)
     rc, plain, _ = _run(env, "plan", FakeMigration(), "planning")
     assert "incidents" not in plain["plan"]
 

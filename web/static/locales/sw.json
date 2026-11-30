@@ -278,7 +278,9 @@
       "preflight": "{{blocking}}, {{warnings}}",
       "preflightPatrols": "{{blocking}}, {{warnings}} · ukaguzi wa {{patrols}}",
       "toLoad": "{{patrols}} za kuingiza",
-      "toLoadDone": "{{patrols}} za kuingiza, tayari zimeingizwa: {{done}}"
+      "toLoadDone": "{{patrols}} za kuingiza, tayari zimeingizwa: {{done}}",
+      "incidentsToLoad": "{{incidents}} ya kuingiza",
+      "incidentsToLoadDone": "{{incidents}} ya kuingiza, tayari yameingizwa: {{done}}"
     }
   },
   "findings": {
@@ -534,7 +536,10 @@
     "patrolsLine": "{{total}} · {{events}} · {{points}}",
     "patrolsFrom": "{{total}} kuanzia {{first}} hadi {{last}} · {{events}} · {{points}}",
     "patrolsDone": "{{total}}, tayari zimeingizwa: {{done}} · {{events}} · {{points}}",
-    "patrolsFromDone": "{{total}} kuanzia {{first}} hadi {{last}}, tayari zimeingizwa: {{done}} · {{events}} · {{points}}"
+    "patrolsFromDone": "{{total}} kuanzia {{first}} hadi {{last}}, tayari zimeingizwa: {{done}} · {{events}} · {{points}}",
+    "incidents": "Matukio huru",
+    "incidentsLine": "{{total}} · {{events}}",
+    "incidentsDone": "{{total}}, tayari yameingizwa: {{done}} · {{events}}"
   },
   "retry": {
     "note": "Imeshindwa kusasisha; inajaribu tena…"

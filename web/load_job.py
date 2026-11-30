@@ -290,11 +290,13 @@ class Runner:
                 plan["event_type_set"] = event_set
                 planned_incidents = m.incidents()
                 if planned_incidents:   # only when the area has some: a plan for patrols alone is as it was
-                    plan["incidents"] = {"total": len(planned_incidents), "already_done": len(m.incidents_done())}
+                    plan["incidents"] = {"total": len(planned_incidents), "already_done": len(m.incidents_done()),
+                                         "events": m.counts().get("incident_observations", 0)}
                 (self.load_dir / "plan.json").write_text(json.dumps(plan, indent=1))
                 (self.load_dir / "findings.json").write_text(json.dumps(findings, indent=1))
                 self.stages[stage]["metrics"] = {"planned": len(patrols), "already_done": plan["patrols"]["already_done"],
-                                                 **({"incidents_planned": len(planned_incidents)} if planned_incidents else {})}
+                                                 **({"incidents_planned": len(planned_incidents), "incidents_already_done": plan["incidents"]["already_done"]}
+                                                    if planned_incidents else {})}
                 self._finish("planned", stage=stage, findings=findings, plan=plan)
                 return 0
             return self._import(m, load, findings, patrols)
