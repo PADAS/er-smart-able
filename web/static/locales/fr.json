@@ -258,7 +258,7 @@
     "datamodel": "Types d'événement",
     "patrol_datamodel": "Configuration des patrouilles",
     "preflight": "Vérification préalable",
-    "import": "Patrouilles",
+    "import": "Patrouilles et incidents",
     "colStage": "Étape",
     "colStatus": "Statut",
     "colTook": "Durée",

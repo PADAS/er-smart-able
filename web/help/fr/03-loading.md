@@ -15,7 +15,7 @@ Une exécution parcourt les étapes dans l'ordre. Chacune est idempotente : une 
 | **Types d'événement** | La catégorie d'événements et un type d'événement par catégorie SMART, avec leurs champs et leurs listes de choix, à partir du modèle de données (et du modèle configurable, s'il en a été choisi un). Les types existants sont mis à jour, pas dupliqués. |
 | **Configuration des patrouilles** | Les types de patrouille, les champs de patrouille universels, les sujets écogardes (un par employé SMART qui a patrouillé), leur appartenance au groupe de la liste des écogardes, et les choix de station. Tout ce que l'API ne peut pas faire devient un constat : équipes, icônes, autorisations. |
 | **Vérification préalable** | N'écrit rien. Vérifie que le site a tout ce dont les patrouilles ont besoin : types de patrouille, équipes, sujets, types d'événement, champs. |
-| **Patrouilles** | Les patrouilles elles-mêmes, chacune avec ses étapes de patrouille, ses membres, son tracé et les événements issus de ses waypoints. Un registre consigne chaque patrouille au moment où elle arrive, de sorte qu'une exécution peut être reprise sans rien dupliquer. |
+| **Patrouilles et incidents** | Les patrouilles elles-mêmes, chacune avec ses étapes de patrouille, ses membres, son tracé et les événements issus de ses waypoints, et les incidents indépendants, chacun sous forme d'événements hors patrouille avec ses photos et ses documents. Un registre consigne chaque patrouille et chaque incident au moment où ils arrivent, de sorte qu'une exécution peut être reprise sans rien dupliquer. |
 
 ## La règle d'arrêt
 

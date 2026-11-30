@@ -15,7 +15,7 @@ A run works through the stages in order. Each is idempotent: a second run redoes
 | **Event types** | The event category and one event type per SMART category, with their fields and dropdown choices, from the data model (and the configurable model, if one was chosen). Existing types are updated, not duplicated. |
 | **Patrol setup** | Patrol types, the universal patrol fields, the ranger subjects (one per SMART employee who patrolled), their membership of the roster group, and the station choices. Anything the API cannot do becomes a finding: teams, icons, permissions. |
 | **Preflight** | Writes nothing. Checks that the site has everything the patrols need: patrol types, teams, subjects, event types, fields. |
-| **Patrols** | The patrols themselves, each with its legs, members, track and events from its waypoints. A ledger records every patrol as it lands, so a run can be resumed without duplicating anything. |
+| **Patrols and incidents** | The patrols themselves, each with its legs, members, track and events from its waypoints, and the independent incidents, each as events on no patrol with its photos and documents. A ledger records every patrol and incident as it lands, so a run can be resumed without duplicating anything. |
 
 ## The stop rule
 

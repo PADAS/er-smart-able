@@ -15,7 +15,7 @@ Una ejecución recorre las etapas en orden. Cada una es idempotente: una segunda
 | **Tipos de evento** | La categoría de eventos y un tipo de evento por cada categoría de SMART, con sus campos y sus listas de opciones, a partir del modelo de datos (y del modelo configurable, si se eligió uno). Los tipos existentes se actualizan, no se duplican. |
 | **Configuración de patrullas** | Los tipos de patrullaje, los campos universales de patrulla, los sujetos guardaparques (uno por cada empleado de SMART que patrulló), su pertenencia al grupo de la lista de guardaparques y las opciones de estación. Todo lo que la API no puede hacer se convierte en un hallazgo: equipos, iconos, permisos. |
 | **Comprobación previa** | No escribe nada. Comprueba que el sitio tiene todo lo que las patrullas necesitan: tipos de patrullaje, equipos, sujetos, tipos de evento, campos. |
-| **Patrullas** | Las patrullas en sí, cada una con sus tramos, sus miembros, su trayecto y los eventos de sus coordenadas (waypoints). Un libro de registro anota cada patrulla cuando llega, de modo que una ejecución puede reanudarse sin duplicar nada. |
+| **Patrullas e incidentes** | Las patrullas en sí, cada una con sus tramos, sus miembros, su trayecto y los eventos de sus coordenadas (waypoints), y los incidentes independientes, cada uno como eventos fuera de toda patrulla con sus fotos y sus documentos. Un libro de registro anota cada patrulla y cada incidente cuando llegan, de modo que una ejecución puede reanudarse sin duplicar nada. |
 
 ## La regla de detención
 

@@ -191,7 +191,8 @@ test('an area of incidents alone still shows its progress', () => {
 });
 test('a load with no incidents reads as it did', () => {
   const h = P.renderLoadPage({ ...base, mode: 'run', status: 'done', progress: { done: 2, patrols_total: 2, failed: 0, skipped: 0 }, stages: { import: { status: 'done' } } }, false);
-  assert.match(h, /2 of 2 patrols/); assert.doesNotMatch(h, /incident/i);
+  assert.match(h, /2 of 2 patrols/); assert.doesNotMatch(h, /\d incidents?|Incidents:/, 'the stage is named for both; no count of incidents is given');
+  assert.match(h, />Patrols and incidents</);
 });
 
 // ---- a plan says the incidents the run would write, before anyone presses Run

@@ -258,7 +258,7 @@
     "datamodel": "Event types",
     "patrol_datamodel": "Patrol setup",
     "preflight": "Preflight",
-    "import": "Patrols",
+    "import": "Patrols and incidents",
     "colStage": "Stage",
     "colStatus": "Status",
     "colTook": "Took",

@@ -15,7 +15,7 @@ Uma execução percorre as etapas em ordem. Cada uma é idempotente: uma segunda
 | **Tipos de evento** | A categoria de eventos e um tipo de evento para cada categoria do SMART, com seus campos e suas listas de opções, a partir do modelo de dados (e do modelo configurável, se um foi escolhido). Os tipos existentes são atualizados, não duplicados. |
 | **Preparação de patrulhas** | Os tipos de patrulha, os campos universais de patrulha, os sujeitos guarda-parques (um para cada funcionário do SMART que patrulhou), a participação deles no grupo da lista de guarda-parques e as opções de base. Tudo o que a API não consegue fazer vira uma constatação: equipes, ícones, permissões. |
 | **Verificação prévia** | Não grava nada. Verifica se o site tem tudo de que as patrulhas precisam: tipos de patrulha, equipes, sujeitos, tipos de evento, campos. |
-| **Patrulhas** | As patrulhas em si, cada uma com suas pernas, seus membros, sua trilha e os eventos dos seus pontos de localização (waypoints). Um livro de registro anota cada patrulha quando ela chega, então uma execução pode ser retomada sem duplicar nada. |
+| **Patrulhas e incidentes** | As patrulhas em si, cada uma com suas pernas, seus membros, sua trilha e os eventos dos seus pontos de localização (waypoints), e os incidentes independentes, cada um como eventos fora de qualquer patrulha com suas fotos e seus documentos. Um livro de registro anota cada patrulha e cada incidente quando chegam, então uma execução pode ser retomada sem duplicar nada. |
 
 ## A regra de parada
 
