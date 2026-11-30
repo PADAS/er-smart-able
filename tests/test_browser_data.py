@@ -82,3 +82,20 @@ def test_employees_and_leg_members_carry_the_employee_uuid(tmp_path, monkeypatch
     assert json.loads((data / "meta.json").read_text())[0]["data_format"] == 2   # additive fields: older data still renders
     patrols = json.loads((data / "patrols.json").read_text())
     assert patrols[0]["legs"][0]["members"] == [{"u": emp, "n": "Ana Cruz", "ldr": True}, {"u": "d" * 32, "n": "", "ldr": False}]
+
+
+def test_an_independent_incident_is_told_apart_from_a_patrols_waypoint(tmp_path, monkeypatch):
+    """The browser calls a waypoint an incident by `inc`: its SMART id, on a waypoint recorded outside any patrol."""
+    ca, pat, leg, day = "a" * 32, "f" * 32, "1" * 32, "2" * 32
+    wp = lambda u, source, id: {"uuid": u, "ca_uuid": ca, "source": source, "x": 18.1, "y": -19.5, "datetime": "2026-11-24 13:59:00", "id": id}
+    data = _build(tmp_path, monkeypatch, [(ca, "HWC", "HWC Namibia")], rows={
+        "patrol": [{"uuid": pat, "ca_uuid": ca, "id": "P-1", "patrol_type": "GROUND", "start_date": "2026-11-24", "end_date": "2026-11-24"}],
+        "patrol_leg": [{"uuid": leg, "patrol_uuid": pat, "id": "1", "start_date": "2026-11-24", "end_date": "2026-11-24"}],
+        "patrol_leg_day": [{"uuid": day, "patrol_leg_uuid": leg, "patrol_day": "2026-11-24"}],
+        "waypoint": [wp("b" * 32, "PATROL", "1"), wp("c" * 32, "INDINC", "Vilho-2026-11-24-001"), wp("d" * 32, "INDINC", None)],
+        "patrol_waypoint": [{"wp_uuid": "b" * 32, "leg_day_uuid": day}],
+    })
+    by = {w["u"]: w for w in json.loads((data / "waypoints.json").read_text())}
+    assert by["b" * 32]["inc"] is None and by["b" * 32]["p"] == pat
+    assert by["c" * 32]["inc"] == "Vilho-2026-11-24-001" and by["c" * 32]["p"] is None
+    assert by["d" * 32]["inc"] == "", "an incident with no id is still an incident"

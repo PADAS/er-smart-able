@@ -121,7 +121,10 @@ COPY (
   SELECT w.uuid AS u, wp.patrol_uuid AS p, ca.id AS ca,
          round(w.x, 6) AS x, round(w.y, 6) AS y,
          strftime(w.datetime, '%Y-%m-%d %H:%M') AS t,
-         coalesce(oc.n, 0) AS n
+         coalesce(oc.n, 0) AS n,
+         -- an independent incident (recorded outside any patrol): its SMART id, '' when it has none;
+         -- null for every other waypoint
+         CASE WHEN w.source = 'INDINC' AND wp.patrol_uuid IS NULL THEN coalesce(w.id, '') END AS inc
   FROM 'parquet/waypoint.parquet' w
   JOIN 'parquet/conservation_area.parquet' ca ON ca.uuid = w.ca_uuid
   LEFT JOIN wp_patrol wp ON wp.wp_uuid = w.uuid
