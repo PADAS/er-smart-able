@@ -801,6 +801,9 @@ async function boot() {
     D.meta.cas = D.meta.cas || []; // null in data built before the SQL coalesced it, for a database with no CAs
     checkDataFormat();
     D.emps = emps; D.atts = atts;
+    // optional: files attached to an observation, shown with their waypoint's. Absent from data built
+    // before they were listed, and when the backup has no such table
+    try { D.atts = D.atts.concat(await getJSON('observation_attachments')); } catch (e) { /* none */ }
     // optional: Profiles exists only when the backup has the i2 plugin's tables
     try { D.profiles = (await getJSON('profiles'))[0]; } catch (e) { D.profiles = null; }
     if (D.profiles) { // written alongside profiles.json, so absent without it

@@ -180,13 +180,21 @@ browse() {
   else
     echo "  no Profiles tables; skipping Profiles"
   fi
+  # files attached to an observation: a table older SMART databases do not have
+  if [ -f "$WORK/parquet/observation_attachment.parquet" ]; then
+    sql+=("$ROOT/browse/build_observation_attachments.sql")
+  fi
   (cd "$WORK" && cat "${sql[@]}" | duckdb)
 
   # Every attachment the database refers to should have come out of the
   # filestore; a backup or export can lack some.
-  local att
+  # The hosted job stores a backup's incident files itself, apart from this folder (web/job.py), and
+  # counts the ones it could not: they are not looked for here.
+  local att apart=false
+  [ "${SMART_ABLE_INCIDENT_FILES:-}" = "apart" ] && apart=true
   att=$(cd "$WORK" && duckdb -noheader -csv -separator ' ' -c "
-    WITH ref AS (SELECT p FROM read_json('site/data/*attachments.json', format='array', columns={k: 'VARCHAR', id: 'VARCHAR', p: 'VARCHAR'})),
+    WITH ref AS (SELECT p FROM read_json('site/data/*attachments.json', format='array', columns={k: 'VARCHAR', id: 'VARCHAR', p: 'VARCHAR'})
+                 WHERE NOT ($apart AND p LIKE 'attachments/%/incidents/%')),
          have AS (SELECT file FROM glob('site/attachments/**'))
     SELECT count(*), count(*) FILTER (WHERE have.file IS NULL) FROM ref LEFT JOIN have ON have.file = 'site/' || ref.p" 2>/dev/null) || att=
   if [ -z "$att" ]; then

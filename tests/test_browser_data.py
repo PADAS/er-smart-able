@@ -13,7 +13,7 @@ import duckdb
 import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
-SQL = [ROOT / "browse" / "build_browser_data.sql", ROOT / "browse" / "build_profiles.sql"]
+SQL = [ROOT / "browse" / "build_browser_data.sql", ROOT / "browse" / "build_profiles.sql", ROOT / "browse" / "build_observation_attachments.sql"]
 
 
 def _schema() -> dict[str, list[tuple[str, str]]]:
@@ -99,3 +99,29 @@ def test_an_independent_incident_is_told_apart_from_a_patrols_waypoint(tmp_path,
     assert by["b" * 32]["inc"] is None and by["b" * 32]["p"] == pat
     assert by["c" * 32]["inc"] == "Vilho-2026-11-24-001" and by["c" * 32]["p"] is None
     assert by["d" * 32]["inc"] == "", "an incident with no id is still an incident"
+
+
+def test_an_incidents_files_and_its_observations_files_are_listed_where_the_filestore_has_them(tmp_path, monkeypatch):
+    """The browser shows a waypoint's files and its observations' together, from <ca>/patrol/<patrol> for a
+    patrol's waypoint and <ca>/incidents/<waypoint> for an independent incident."""
+    ca, pat, leg, day, pw, inc = "a" * 32, "f" * 32, "1" * 32, "2" * 32, "b" * 32, "c" * 32
+    wp = lambda u, source: {"uuid": u, "ca_uuid": ca, "source": source, "x": 18.1, "y": -19.5, "datetime": "2026-11-24 13:59:00"}
+    data = _build(tmp_path, monkeypatch, [(ca, "HWC", "HWC Namibia")], rows={
+        "patrol": [{"uuid": pat, "ca_uuid": ca, "id": "P-1", "patrol_type": "GROUND", "start_date": "2026-11-24", "end_date": "2026-11-24"}],
+        "patrol_leg": [{"uuid": leg, "patrol_uuid": pat, "id": "1", "start_date": "2026-11-24", "end_date": "2026-11-24"}],
+        "patrol_leg_day": [{"uuid": day, "patrol_leg_uuid": leg, "patrol_day": "2026-11-24"}],
+        "waypoint": [wp(pw, "PATROL"), wp(inc, "INDINC"), wp("d" * 32, "SURVEY")],
+        "patrol_waypoint": [{"wp_uuid": pw, "leg_day_uuid": day}],
+        "wp_attachments": [{"uuid": "01" * 16, "wp_uuid": pw, "filename": "carcass.jpg"}, {"uuid": "02" * 16, "wp_uuid": inc, "filename": "scene.jpg"},
+                           {"uuid": "03" * 16, "wp_uuid": "d" * 32, "filename": "survey.jpg"}],
+        "wp_observation_group": [{"uuid": "91" * 16, "wp_uuid": pw}, {"uuid": "92" * 16, "wp_uuid": inc}, {"uuid": "93" * 16, "wp_uuid": "d" * 32}],
+        "wp_observation": [{"uuid": "81" * 16, "wp_group_uuid": "91" * 16}, {"uuid": "82" * 16, "wp_group_uuid": "92" * 16}, {"uuid": "83" * 16, "wp_group_uuid": "93" * 16}],
+        "observation_attachment": [{"uuid": "71" * 16, "obs_uuid": "81" * 16, "filename": "ct_photo_0.png"},
+                                   {"uuid": "72" * 16, "obs_uuid": "82" * 16, "filename": "claim.pdf"}, {"uuid": "73" * 16, "obs_uuid": "82" * 16, "filename": "ct_photo_1.png"},
+                                   {"uuid": "74" * 16, "obs_uuid": "83" * 16, "filename": "other.jpg"}],
+    })
+    rows = lambda name: sorted((a["k"], a["id"], a["p"]) for a in json.loads((data / name).read_text()))
+    assert rows("attachments.json") == [("wp", pw, f"attachments/{ca}/patrol/{pat}/carcass.jpg"), ("wp", inc, f"attachments/{ca}/incidents/{inc}/scene.jpg")]
+    assert rows("observation_attachments.json") == [
+        ("wp", pw, f"attachments/{ca}/patrol/{pat}/ct_photo_0.png"),
+        ("wp", inc, f"attachments/{ca}/incidents/{inc}/claim.pdf"), ("wp", inc, f"attachments/{ca}/incidents/{inc}/ct_photo_1.png")]
