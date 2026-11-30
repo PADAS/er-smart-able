@@ -24,6 +24,34 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from store import ROOT, get_store, now, upload_object  # noqa: E402
 
 
+# what kind of file an attachment is, by its name's ending: the kinds the Overview counts
+FILE_KINDS = {"image": ("jpg", "jpeg", "png", "gif", "bmp", "tif", "tiff", "webp", "heic", "heif"), "pdf": ("pdf",),
+              "word": ("doc", "docx", "odt", "rtf"), "sheet": ("xls", "xlsx", "ods", "csv"),
+              "audio": ("wav", "mp3", "m4a", "aac", "ogg", "amr", "3gp"), "video": ("mp4", "mov", "avi", "mkv", "webm")}
+_KIND_OF = {ext: kind for kind, exts in FILE_KINDS.items() for ext in exts}
+
+
+def attachment_kinds(bundle_dir: Path) -> dict:
+    """{kind: how many} over every file the bundle lists, a waypoint's, an incident's and their
+    observations' alike; "other" for a name with no ending or one not known here. Kinds with none are left out."""
+    out: dict = {}
+
+    def count(waypoints):
+        for w in waypoints:
+            files = list(w.get("attachments") or []) + [a for g in w.get("observation_groups") or [] for o in g.get("observations") or []
+                                                        for a in o.get("attachments") or []]
+            for a in files:
+                name = str(a.get("filename") or "")
+                kind = _KIND_OF.get(name.rsplit(".", 1)[-1].lower(), "other") if "." in name else "other"
+                out[kind] = out.get(kind, 0) + 1
+    patrols, incidents = Path(bundle_dir) / "patrols.json", Path(bundle_dir) / "incidents.json"
+    if patrols.is_file():
+        count(w for p in json.loads(patrols.read_text()).get("patrols") or [] for leg in p.get("legs") or [] for w in leg.get("waypoints") or [])
+    if incidents.is_file():
+        count(json.loads(incidents.read_text()).get("incidents") or [])
+    return out
+
+
 def describe_export(export_dir: Path) -> list:
     """One entry per conservation area that has a bundle, from its manifest
     and datamodel.json: what the load form needs to offer."""
@@ -33,12 +61,20 @@ def describe_export(export_dir: Path) -> list:
         m = json.loads(manifest_path.read_text())
         dmj = json.loads((ca_dir / "datamodel.json").read_text()) if (ca_dir / "datamodel.json").is_file() else {}
         ca = m.get("conservation_area", {})
+        counts = m.get("counts") or {}
         out.append({"ca_id": ca.get("id"), "dir": ca_dir.name, "name": ca.get("name"),
                     "languages": [l["code"] for l in m.get("languages", [])],
                     "default_language": m.get("default_language"),
                     "configurable_models": [{"uuid": c.get("uuid"), "label": c.get("label")}
                                             for c in dmj.get("configurable_models", [])],
-                    "patrols": (m.get("counts") or {}).get("patrols", 0),
+                    "patrols": counts.get("patrols", 0),
+                    # what the Overview says the area holds. The observations are the patrols' and the
+                    # incidents' together; a bundle written before incidents has none of the last two
+                    "waypoints": counts.get("waypoints", 0), "incidents": counts.get("incidents", 0),
+                    "observations": counts.get("observations", 0) + counts.get("incident_observations", 0),
+                    # the files the database lists, the patrols' and the incidents', and what they are
+                    "attachments": counts.get("attachments", 0) + counts.get("incident_attachments", 0),
+                    "attachment_kinds": attachment_kinds(manifest_path.parent),
                     "timezone": (m.get("timezone") or {}).get("name")})
     return out
 

@@ -237,6 +237,18 @@ function browseLink(d) {
     (currentLang() !== 'en' ? ' <span class="tiny">' + T('dataset.browseInEnglish') + '</span>' : '');
 }
 
+// what an area holds, for the Overview: each count the extraction recorded (one made before a count was
+// recorded has no such field, and says nothing of it), and under them its attachments by kind of file
+var FILE_KINDS = { image: 'units.files.image', pdf: 'units.files.pdf', word: 'units.files.word', sheet: 'units.files.sheet', audio: 'units.files.audio', video: 'units.files.video', other: 'units.files.other' };
+function areaContents(e) {
+  var line = [['patrols', 'units.patrols'], ['waypoints', 'units.waypoints'], ['incidents', 'units.incidents'], ['observations', 'units.observations']]
+    .filter(c => e[c[0]] != null).map(c => tn(c[1], Number(e[c[0]]))).join(' · ');
+  if (e.attachments == null) return line;
+  var kinds = e.attachment_kinds || {};
+  var by = Object.keys(FILE_KINDS).filter(k => kinds[k]).sort((a, b) => kinds[b] - kinds[a]).map(k => tn(FILE_KINDS[k], Number(kinds[k])));
+  return line + '<div>' + tn('units.attachments', Number(e.attachments)) + (by.length ? ': ' + by.join(', ') : '') + '</div>';
+}
+
 function renderOverview(d) {
   var running = !!d.extract_held;   // queued or running, and its job still holding
   var lapsed = ['queued', 'running'].includes(d.status) && !running;   // the job was killed outright and never reported
@@ -244,7 +256,7 @@ function renderOverview(d) {
   // datasets extracted before the bundle existed have no export entries: list their areas from cas, browsable but not loadable
   var areaRows = (d.export || []).length ? d.export : (d.status === 'ready' ? (d.cas || []).map(c => ({ ca_id: c.id, name: c.n })) : []);
   var rows = areaRows.map(e => '<tr><td><b>' + esc(e.name || e.ca_id) + '</b></td><td class="tiny">' + esc(e.ca_id) + '</td><td class="tiny">' + esc(e.version || e.smart_version || d.db_version || '') + '</td>' +
-    '<td class="tiny">' + (e.patrols != null ? tn('units.patrols', e.patrols) : '') + (e.waypoints != null ? ' · ' + tn('units.waypoints', e.waypoints) : '') + '</td>' +
+    '<td class="tiny">' + areaContents(e) + '</td>' +
     '<td class="actions"><div class="area-actions">' + (d.status === 'ready' ? browseLink(d) : '') +   // the viewer answers 409 unless ready
     (d.extract_held || d.access === 'support' ? '' : hasBundle(e) ? ' <button class="primary" data-act="load" data-ca="' + esc(e.dir) + '"><span class="mi" aria-hidden="true">upload</span>' + T('dataset.load') + '</button>' : ' <span class="tiny">' + T('dataset.reExtractToLoad') + '</span>') + '</div></td></tr>').join('');
   return '<div class="panel"><h2>' + T('dataset.extraction') + '</h2><p>' + pill(d.status) + (times ? ' <span class="tiny">' + times + '</span>' : '') + '</p>' +

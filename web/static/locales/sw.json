@@ -209,7 +209,25 @@
     "observations_one": "kielelezo {{count}}",
     "observations_other": "vielelezo {{count}}",
     "trackPoints_one": "nukta {{count}} ya alama",
-    "trackPoints_other": "nukta {{count}} za alama"
+    "trackPoints_other": "nukta {{count}} za alama",
+    "attachments_one": "kiambatisho {{count}}",
+    "attachments_other": "viambatisho {{count}}",
+    "files": {
+      "image_one": "picha {{count}}",
+      "image_other": "picha {{count}}",
+      "pdf_one": "PDF {{count}}",
+      "pdf_other": "PDF {{count}}",
+      "word_one": "hati ya Word {{count}}",
+      "word_other": "hati za Word {{count}}",
+      "sheet_one": "lahajedwali {{count}}",
+      "sheet_other": "lahajedwali {{count}}",
+      "audio_one": "faili ya sauti {{count}}",
+      "audio_other": "faili za sauti {{count}}",
+      "video_one": "video {{count}}",
+      "video_other": "video {{count}}",
+      "other_one": "kingine {{count}}",
+      "other_other": "vingine {{count}}"
+    }
   },
   "load": {
     "name": "{{area}} → {{site}}",
