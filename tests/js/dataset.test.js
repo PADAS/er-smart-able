@@ -234,3 +234,14 @@ test('the loads list counts incidents for a load of an area that has no patrols'
   const loads = [{ id: 'l1', ca_id: 'HWC', status: 'done', site: { name: 's', url: 's.pamdas.org' }, created_at: '2026-11-01T00:00:00+00:00', progress: { done: 0, patrols_total: 0, incidents_total: 2507, incidents_done: 2507 } }];
   assert.match(P.renderLoadsTab({ ...own, export: [{ dir: 'HWC', ca_id: 'HWC' }] }, loads), /2,507 of 2,507 incidents/);
 });
+
+test('the Overview says what each area holds: patrols, waypoints, incidents and observations', () => {
+  const own = { id: 'd1', name: 'Namibia', status: 'ready', access: 'owner', cas: [], log_tail: '',
+    export: [{ dir: 'HWC-NAM', ca_id: 'HWC-NAM', name: 'HWC Namibia', patrols: 0, waypoints: 0, incidents: 2507, observations: 2635 },
+             { dir: 'SMART', ca_id: 'SMART', name: 'Example', patrols: 5, waypoints: 232, incidents: 0, observations: 1 },
+             { dir: 'OLD', ca_id: 'OLD', name: 'Extracted earlier', patrols: 12 }] };
+  const h = P.renderOverview(own);
+  assert.match(h, /0 patrols · 0 waypoints · 2,507 incidents · 2,635 observations/);
+  assert.match(h, /5 patrols · 232 waypoints · 0 incidents · 1 observation</);
+  assert.match(h, /12 patrols<\/td>/, 'an area extracted before the counts were recorded says only its patrols');
+});

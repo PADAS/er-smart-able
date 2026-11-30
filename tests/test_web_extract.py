@@ -209,7 +209,8 @@ def _fake_export(root: Path, ca="ALPHA"):
     (ca_dir / "bundle" / "manifest.json").write_text(json.dumps({
         "conservation_area": {"id": "050500", "name": "Albay", "uuid": "0c7cbb41-1a60-485d-8513-8255206466a4"},
         "timezone": {"name": "Asia/Manila", "source": "inferred"}, "default_language": "en",
-        "languages": [{"code": "en", "default": True}], "counts": {"patrols": 3}}))
+        "languages": [{"code": "en", "default": True}],
+        "counts": {"patrols": 3, "waypoints": 40, "observations": 55, "incidents": 7, "incident_observations": 9}}))
     (ca_dir / "datamodel.json").write_text(json.dumps({"configurable_models": [{"uuid": "abc", "label": "Mobile"}]}))
     (ca_dir / "datamodel.xml").write_text("<DataModel/>")
     (root / ".export-staging").mkdir()
@@ -221,7 +222,8 @@ def test_describe_export_reads_each_bundle_manifest(tmp_path):
     job = importlib.import_module("job")
     out = job.describe_export(_fake_export(tmp_path / "export"))
     assert out == [{"ca_id": "050500", "dir": "ALPHA", "name": "Albay", "languages": ["en"], "default_language": "en",
-                    "configurable_models": [{"uuid": "abc", "label": "Mobile"}], "patrols": 3, "timezone": "Asia/Manila"}]
+                    "configurable_models": [{"uuid": "abc", "label": "Mobile"}], "patrols": 3, "waypoints": 40, "incidents": 7,
+                    "observations": 64, "timezone": "Asia/Manila"}]   # the patrols' observations and the incidents' together
 
 
 def test_put_export_publishes_every_ca_and_not_the_staging_dir(client, tmp_path):

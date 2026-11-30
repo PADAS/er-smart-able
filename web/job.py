@@ -33,12 +33,17 @@ def describe_export(export_dir: Path) -> list:
         m = json.loads(manifest_path.read_text())
         dmj = json.loads((ca_dir / "datamodel.json").read_text()) if (ca_dir / "datamodel.json").is_file() else {}
         ca = m.get("conservation_area", {})
+        counts = m.get("counts") or {}
         out.append({"ca_id": ca.get("id"), "dir": ca_dir.name, "name": ca.get("name"),
                     "languages": [l["code"] for l in m.get("languages", [])],
                     "default_language": m.get("default_language"),
                     "configurable_models": [{"uuid": c.get("uuid"), "label": c.get("label")}
                                             for c in dmj.get("configurable_models", [])],
-                    "patrols": (m.get("counts") or {}).get("patrols", 0),
+                    "patrols": counts.get("patrols", 0),
+                    # what the Overview says the area holds. The observations are the patrols' and the
+                    # incidents' together; a bundle written before incidents has none of the last two
+                    "waypoints": counts.get("waypoints", 0), "incidents": counts.get("incidents", 0),
+                    "observations": counts.get("observations", 0) + counts.get("incident_observations", 0),
                     "timezone": (m.get("timezone") or {}).get("name")})
     return out
 
