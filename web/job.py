@@ -21,7 +21,7 @@ import json
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from store import ROOT, get_store, now, upload_object  # noqa: E402
+from store import INCIDENT_FILES_INDEX, ROOT, get_store, is_incident_site_file, now, upload_object  # noqa: E402
 
 
 # what kind of file an attachment is, by its name's ending: the kinds the Overview counts
@@ -222,49 +222,103 @@ def export_ca_uuid(src: Path):
 INCIDENT_WORKERS = int(os.environ.get("INCIDENT_FILE_WORKERS", 8))
 
 
+# The decryption rule's number, in the list of stored incident files: raise it when a change to
+# decrypt_attachment would store a file differently, and every file is stored again.
+INCIDENT_FILES_RULE = 1
+INDEX_EVERY = 2000   # stored files between two writes of the list, so a job that dies has kept most of its work
+
+
+def _read_incident_index(store, dataset_id: str) -> dict:
+    """{site path: [crc, size]} of the incident files a past extraction stored, by what each was in
+    the backup; {} when there is no list, it cannot be read, or it was made under another rule."""
+    with tempfile.TemporaryDirectory() as tmp:
+        try:
+            f = store.fetch_site_file(dataset_id, INCIDENT_FILES_INDEX, Path(tmp) / "index.json")
+            data = json.loads(f.read_text()) if f else {}
+        except (OSError, ValueError):
+            return {}
+    files = data.get("files") if isinstance(data, dict) and data.get("rule") == INCIDENT_FILES_RULE else None
+    return files if isinstance(files, dict) else {}
+
+
 def store_incident_files(store, dataset_id: str, obj: str, export_ca: str | None = None, say=print) -> dict:
     """Store the backup's incident attachments beside the site's other attachments, in the clear:
     site/attachments/<ca uuid>/incidents/<waypoint>/<file>, the filestore's own layout, which is where
     the browser and the load look for them. Each is read from the zip where it is stored, decrypted
     and written, a few at a time: none of them is on this job's disk, and no more than a few are in its
-    memory. Returns the counts."""
+    memory.
+
+    Publishing the site leaves these files where they are (store.kept_on_publish), so this goes
+    through them: a file an earlier extraction stored from the same bytes of a backup is kept, one the
+    backup no longer holds is removed, and the rest are stored. What a stored file was in the backup,
+    its CRC and size there, is in a list beside them. Returns the counts."""
     import zipfile
     from concurrent.futures import ThreadPoolExecutor
+    todo, is_zip = [], False
     with store.open_upload(dataset_id, obj) as f:
-        if not zipfile.is_zipfile(f):
-            return {}
-        f.seek(0)
-        with zipfile.ZipFile(f) as z:
-            todo = [(i.filename, incident_file(i.filename, export_ca)) for i in sorted(z.infolist(), key=lambda i: i.header_offset) if not i.is_dir()]
-    todo = [(name, where) for name, where in todo if where]
-    counts = {"stored": 0, "failed": 0, "bytes": 0}
+        if zipfile.is_zipfile(f):
+            is_zip = True
+            f.seek(0)
+            with zipfile.ZipFile(f) as z:
+                for i in sorted(z.infolist(), key=lambda i: i.header_offset):
+                    where = None if i.is_dir() else incident_file(i.filename, export_ca)
+                    if where:
+                        todo.append((i.filename, where, f"attachments/{where[0]}/{where[1]}", [i.CRC, i.file_size]))
+    have = {rel for rel in store.list_site_files(dataset_id, "attachments") if is_incident_site_file(rel)}
+    known = _read_incident_index(store, dataset_id)
+    kept = {rel: was for _, _, rel, was in todo if rel in have and known.get(rel) == was}
+    stale = sorted(have - {rel for _, _, rel, _ in todo})
+    todo = [t for t in todo if t[2] not in kept]
+    counts = {"stored": 0, "failed": 0, "bytes": 0, "kept": len(kept), "removed": len(stale)}
+    index, lock = dict(kept), threading.Lock()
+
+    def write_index():
+        store.put_site_file(dataset_id, INCIDENT_FILES_INDEX, json.dumps({"rule": INCIDENT_FILES_RULE, "files": index}).encode())
+
+    with ThreadPoolExecutor(max_workers=max(1, INCIDENT_WORKERS)) as pool:
+        list(pool.map(lambda rel: store.delete_site_file(dataset_id, rel), stale))
+    if have or todo:
+        # before any file is written over: the list names only what is kept, so a file half replaced
+        # when a job dies is not taken for the one it was
+        write_index()
     if not todo:
-        return counts
-    say(f"storing {len(todo)} incident attachments", flush=True)
+        if kept or stale:
+            say(f"incident attachments stored: 0, kept: {len(kept)}, removed: {len(stale)}", flush=True)
+        return counts if is_zip else {}
+    say(f"storing {len(todo)} incident attachments" + (f" ({len(kept)} already stored are kept)" if kept else ""), flush=True)
     local = threading.local()
-    lock = threading.Lock()
 
     def one(item):
-        name, (ca, rel) = item
+        name, (ca, _), rel, was = item
         if not hasattr(local, "zip"):   # a reader each: one file handle cannot be read from two places at once
             local.f = store.open_upload(dataset_id, obj)
             local.zip = zipfile.ZipFile(local.f)
         plain = decrypt_attachment(local.zip.read(name), ca)
         if plain is None:
+            if rel in have:   # what an earlier backup stored there is not this backup's file
+                store.delete_site_file(dataset_id, rel)
             with lock:
                 counts["failed"] += 1
             say(f"FAILED to decrypt: {name}", flush=True)
             return
-        store.put_site_file(dataset_id, f"attachments/{ca}/{rel}", plain)
+        store.put_site_file(dataset_id, rel, plain)
         with lock:
+            index[rel] = was
             counts["stored"] += 1
             counts["bytes"] += len(plain)
             if counts["stored"] % 1000 == 0:
                 say(f"  {counts['stored']} of {len(todo)} stored ({counts['bytes'] / 1e9:.1f} GB)", flush=True)
+            if counts["stored"] % INDEX_EVERY == 0:
+                write_index()
 
-    with ThreadPoolExecutor(max_workers=max(1, INCIDENT_WORKERS)) as pool:
-        list(pool.map(one, todo))   # list(): an error in any of them is raised here
-    say(f"incident attachments stored: {counts['stored']} ({counts['bytes'] / 1e9:.1f} GB), failed: {counts['failed']}", flush=True)
+    try:
+        with ThreadPoolExecutor(max_workers=max(1, INCIDENT_WORKERS)) as pool:
+            list(pool.map(one, todo))   # list(): an error in any of them is raised here
+    finally:
+        with lock:
+            write_index()
+    say(f"incident attachments stored: {counts['stored']} ({counts['bytes'] / 1e9:.1f} GB), "
+        + (f"kept: {counts['kept']}, " if kept else "") + (f"removed: {counts['removed']}, " if stale else "") + f"failed: {counts['failed']}", flush=True)
     return counts
 
 

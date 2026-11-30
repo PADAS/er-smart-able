@@ -50,6 +50,21 @@ EXTRACT_STALE_AFTER = timedelta(seconds=int(os.environ.get("EXTRACT_STALE_AFTER_
 # what a claim clears, so a queued run never shows the previous run's log or times as its own
 # execution too: until the new run's is recorded, the dataset must not name the run before it, whose
 # end would be read as this one's (app._reap_extract)
+# The site's files a re-extraction leaves where they are: a backup's incident attachments, which the
+# extraction job stores itself, one at a time, and the list it keeps of them (job.store_incident_files).
+# They can be tens of GB, and the job knows which of them the backup still holds unchanged.
+INCIDENT_FILES_INDEX = "attachments/incident-files.json"
+
+
+def is_incident_site_file(rel: str) -> bool:
+    parts = rel.split("/")
+    return len(parts) >= 5 and parts[0] == "attachments" and parts[2] == "incidents"
+
+
+def kept_on_publish(rel: str) -> bool:
+    return rel == INCIDENT_FILES_INDEX or is_incident_site_file(rel)
+
+
 NEW_RUN = {"log_tail": "", "started_at": None, "finished_at": None, "execution": None}
 
 
@@ -458,9 +473,14 @@ class LocalStore:
 
     def put_site(self, id: str, site_dir: Path):
         dest = self._p(id) / "site"
-        if dest.exists():
-            shutil.rmtree(dest)
-        shutil.copytree(site_dir, dest, symlinks=False, ignore=shutil.ignore_patterns("index.html"))
+        if dest.exists():   # all but the incident files, which the job goes through itself
+            for f in [f for f in dest.rglob("*") if f.is_file() or f.is_symlink()]:
+                if not kept_on_publish(f.relative_to(dest).as_posix()):
+                    f.unlink()
+            for d in sorted((d for d in dest.rglob("*") if d.is_dir()), key=lambda d: len(d.parts), reverse=True):
+                if not any(d.iterdir()):
+                    d.rmdir()
+        shutil.copytree(site_dir, dest, symlinks=False, ignore=shutil.ignore_patterns("index.html"), dirs_exist_ok=True)
 
     def put_export(self, id: str, export_dir: Path):
         dest = self._p(id) / "export"
@@ -480,6 +500,15 @@ class LocalStore:
         f = self._p(id) / "site" / safe_relpath(relpath)
         f.parent.mkdir(parents=True, exist_ok=True)
         f.write_bytes(data)
+
+    def list_site_files(self, id: str, under: str) -> set:
+        """The site's files under a folder, as paths within the site."""
+        site = self._p(id) / "site"
+        top = site / safe_relpath(under)
+        return {f.relative_to(site).as_posix() for f in top.rglob("*") if f.is_file()} if top.is_dir() else set()
+
+    def delete_site_file(self, id: str, relpath: str):
+        (self._p(id) / "site" / safe_relpath(relpath)).unlink(missing_ok=True)
 
     def fetch_site_file(self, id: str, relpath: str, dest: Path):
         """A copy of one file of the site at dest, or None when the site has no such file."""
@@ -878,7 +907,8 @@ class GcpStore:
         site_dir = Path(site_dir)
         prefix = f"datasets/{id}/site/"
         for old in self.bucket.list_blobs(prefix=prefix):
-            old.delete()
+            if not kept_on_publish(old.name[len(prefix):]):   # the incident files: the job goes through those itself
+                old.delete()
         files = [p for p in site_dir.rglob("*") if p.is_file() and p.name != "index.html"]
         def up(p: Path):
             rel = p.relative_to(site_dir).as_posix()
@@ -916,6 +946,18 @@ class GcpStore:
         from the backup and never held with the rest (job.store_incident_files)."""
         rel = safe_relpath(relpath)
         self.bucket.blob(f"datasets/{id}/site/{rel}").upload_from_string(data, content_type=site_content_type(rel))
+
+    def list_site_files(self, id: str, under: str) -> set:
+        """The site's files under a folder, as paths within the site."""
+        prefix = f"datasets/{id}/site/"
+        return {b.name[len(prefix):] for b in self.bucket.list_blobs(prefix=prefix + safe_relpath(under).rstrip("/") + "/")}
+
+    def delete_site_file(self, id: str, relpath: str):
+        from google.api_core.exceptions import NotFound
+        try:
+            self.bucket.blob(f"datasets/{id}/site/{safe_relpath(relpath)}").delete()
+        except NotFound:
+            pass
 
     def fetch_site_file(self, id: str, relpath: str, dest: Path):
         """A copy of one file of the site at dest, or None when the site has no such file."""

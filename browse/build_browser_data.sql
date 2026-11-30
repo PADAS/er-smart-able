@@ -186,13 +186,19 @@ COPY (
 
 -- --------------------------------------------------------- attachments.json
 -- Paths point into site/attachments/, the decrypted mirror of the filestore.
--- k: 'wp' = waypoint photo (Profiles attachments: see build_profiles.sql).
+-- k: 'wp' = a waypoint's file: under its patrol, or under the incident itself for an independent
+-- incident. (An observation's files: build_observation_attachments.sql. Profiles: build_profiles.sql.)
 COPY (
   SELECT 'wp' AS k, a.wp_uuid AS id,
          'attachments/' || w.ca_uuid || '/patrol/' || wp.patrol_uuid || '/' || a.filename AS p
   FROM 'parquet/wp_attachments.parquet' a
   JOIN 'parquet/waypoint.parquet' w ON w.uuid = a.wp_uuid
   JOIN wp_patrol wp ON wp.wp_uuid = a.wp_uuid
+  UNION ALL
+  SELECT 'wp', a.wp_uuid, 'attachments/' || w.ca_uuid || '/incidents/' || w.uuid || '/' || a.filename
+  FROM 'parquet/wp_attachments.parquet' a
+  JOIN 'parquet/waypoint.parquet' w ON w.uuid = a.wp_uuid
+  WHERE w.source = 'INDINC' AND a.wp_uuid NOT IN (SELECT wp_uuid FROM wp_patrol)
 ) TO 'site/data/attachments.json' (FORMAT json, ARRAY true);
 
 -- ----------------------------------------------------------- employees.json

@@ -3,6 +3,7 @@ launch two jobs that write the same site."""
 from __future__ import annotations
 
 import importlib
+import shutil
 import json
 import sys
 import threading
@@ -302,3 +303,29 @@ def test_the_cloud_store_asks_the_job_service_and_fails_the_dataset_in_a_transac
     assert "get_execution" in ask and "running_count" in ask and "failed_count" in ask and "cancelled_count" in ask
     fail = gcp[gcp.index("def fail_dead_extract"):]; fail = fail[:fail.index("\n    def ", 10)]
     assert "@firestore.transactional" in fail and "_ended(" in fail
+
+
+def test_publishing_the_site_again_keeps_the_incident_files_and_replaces_the_rest(client, tmp_path):
+    """The extraction job stores a backup's incident files itself and goes through them on each run;
+    publishing the rebuilt site must not clear them, tens of GB, to have them stored again."""
+    app, _ = client
+    store = app.get_store()
+    id = _dataset(store)
+    ca = "c4f7afbfe5a146f3ac36f65d52117fc8"
+    site = tmp_path / "site"
+    (site / "data").mkdir(parents=True); (site / "data" / "meta.json").write_text("[1]"); (site / "data" / "old.json").write_text("[]")
+    (site / "attachments" / ca / "patrol" / "p1").mkdir(parents=True); (site / "attachments" / ca / "patrol" / "p1" / "a.jpg").write_bytes(b"old")
+    store.put_site(id, site)
+    store.put_site_file(id, f"attachments/{ca}/incidents/w1/photo.jpg", b"the photo")
+    store.put_site_file(id, store_mod().INCIDENT_FILES_INDEX, b"{}")
+    (site / "data" / "old.json").unlink(); (site / "data" / "meta.json").write_text("[2]")
+    shutil.rmtree(site / "attachments")
+    store.put_site(id, site)
+    assert store.list_site_files(id, "attachments") == {f"attachments/{ca}/incidents/w1/photo.jpg", store_mod().INCIDENT_FILES_INDEX}
+    assert store.list_site_files(id, "data") == {"data/meta.json"} and store.open_site_file(id, "data/meta.json") is not None
+    store.delete_site_file(id, f"attachments/{ca}/incidents/w1/photo.jpg"); store.delete_site_file(id, "attachments/none")
+    assert store.list_site_files(id, "attachments") == {store_mod().INCIDENT_FILES_INDEX} and store.list_site_files(id, "nothing") == set()
+
+
+def store_mod():
+    return importlib.import_module("store")

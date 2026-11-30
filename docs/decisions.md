@@ -383,8 +383,9 @@ nothing more but stops working when the zip is deleted after 30 days,
 and leaves the browser without them. The cost is a decrypted copy in
 storage for as long as the dataset exists.
 
-A re-extraction stores them all again: publishing the site clears what
-was there.
+A re-extraction first stored them all again, since publishing the site
+cleared what was there. It keeps them now: see the entry of 2026-11-30
+on keeping incident files.
 
 The files are personal records, not only photos: human-wildlife conflict
 claims, with documents named for the claimant and cases of injury and
@@ -453,3 +454,32 @@ fields too.
 
 Before a load, the same fields are readable in the data browser by the
 dataset's owner and whoever it is shared with.
+
+## 2026-11-30: A re-extraction keeps the incident files it already stored
+
+Re-extracting the 19.9 GB backup took 40 minutes, half of it deleting
+the 19,960 incident files the run before had stored and the other half
+storing the same files again. Everything else took under two minutes.
+
+- Publishing the site leaves the incident files where they are
+  (`store.kept_on_publish`): `site/attachments/<ca>/incidents/...` and
+  the list beside them.
+- The job keeps a list, `site/attachments/incident-files.json`, of what
+  each stored file was in the backup: the zip entry's CRC and size. A
+  file is kept when it is stored, listed, and the backup's entry has the
+  same CRC and size. Anything else is stored again.
+- A stored file the backup no longer holds is removed, so a different
+  backup uploaded in its place leaves none of the old one's files. A
+  backup that is not a zip, or has no incident files, removes them all.
+- The list is cut down to the kept files before any file is written
+  over, and written again every 2,000 files and at the end. A job that
+  dies has a list of only what it finished, and the next run stores the
+  rest.
+- `INCIDENT_FILES_RULE` is in the list. Raising it, when a change to the
+  decryption would store a file differently, stores every file again.
+
+A dataset extracted before this has the files and no list, so its next
+extraction stores them all once more, without the deleting.
+
+Not checked against the list: that a kept file's stored bytes are what
+was written. A file changed in the bucket by hand is kept as it is.
