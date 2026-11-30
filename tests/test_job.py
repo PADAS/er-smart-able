@@ -258,3 +258,24 @@ def test_a_file_that_is_not_a_zip_is_fetched_as_it_is_for_the_extraction_to_refu
     bak = ZipStore(notzip, source_name="x.bak")
     job.fetch_source(bak, "d1", bak.doc, tmp_path / "in")
     assert bak.fetched == ["x.bak"] and not hasattr(bak, "opened")
+
+
+# ---- review of PR 59
+def test_an_export_whose_filestore_has_nothing_to_unpack_is_still_extracted(tmp_path):
+    """Its filestore folder is then not there at all, and ./smart-able must take that as no attachments."""
+    import re
+    import shutil
+    import subprocess
+    layout = {"ca/conservationarea.dat": b"x", "ca/database/smart.patrol.csv": b"t", "ca/filestore/incidents/w/i.jpg": b"i", "ca/filestore/maps/m.png": b"m"}
+    with open(backup_zip(tmp_path / "e.zip", layout), "rb") as f:
+        assert job.unpack_read(f, tmp_path / "out")[:2] == (2, 2)
+    assert not (tmp_path / "out" / "ca" / "filestore").exists()
+    script = (ROOT / "smart-able").read_text()
+    declared = re.search(r"^  local db exp (fs\S*) input", script, re.M)
+    assert declared and declared.group(1) == "fs=", "fs has a value from the start"
+    # the lines that read it, under the shell option the script runs with, in every bash here
+    body = 'set -euo pipefail; f() { local db exp fs= input ca_uuid=; exp=$1; [ -d "$exp/filestore" ] && fs=$exp/filestore; echo "filestore: ${fs:-none}"; if [ -n "$fs" ]; then echo decrypt; fi; }; f "$1"'
+    for sh in {shutil.which("bash"), "/opt/homebrew/bin/bash", "/usr/local/bin/bash"}:
+        if sh and Path(sh).exists():
+            r = subprocess.run([sh, "-c", body, "x", str(tmp_path / "out" / "ca")], capture_output=True, text=True)
+            assert r.returncode == 0 and r.stdout.strip() == "filestore: none", (sh, r.stderr)
