@@ -68,6 +68,19 @@ class FakeMigration:
     def ledger_done(self):
         return set(self.done)
 
+    # independent incidents: none, unless a test gives it some (self.incident_rows)
+    incident_rows: list = []
+    incident_failed: dict = {}
+
+    def incidents(self):
+        return list(self.incident_rows)
+
+    def incidents_done(self):
+        return set()
+
+    def ca_uuid(self):
+        return "c4f7afbf-e5a1-46f3-ac36-f65d52117fc8"
+
     def import_patrols(self, progress, stop):
         """Both phases, as er-smart-sync reports them: a done == 0 call at each
         phase start, then one per patrol; the clock advances per patrol."""
@@ -724,3 +737,109 @@ def test_a_windowed_load_counts_only_its_patrols(env):
             return PATROLS[1:]   # the migration applies the window
     rc, load, _ = _run(env, "plan", Windowed(), "planning")
     assert load["plan"]["patrols"]["total"] == 2 and load["plan"]["patrols"]["first"] == "2019-03-05"
+
+
+# ---- independent incidents: imported after the patrols' events, their files fetched from the site
+INCIDENTS = [{"uuid": f"1c1de47e-0000-4000-8000-00000000000{i}", "id": f"INC-{i}"} for i in range(1, 4)]
+CA = "c4f7afbfe5a146f3ac36f65d52117fc8"
+
+
+class WithIncidents(FakeMigration):
+    incident_rows = INCIDENTS
+
+    def __init__(self, incidents_failed=None, patrols=True, **kw):
+        super().__init__(**kw)
+        self.incidents_failed, self.with_patrols, self.seen = incidents_failed or {}, patrols, []
+
+    def patrols(self):
+        return PATROLS if self.with_patrols else []
+
+    def counts(self):
+        return {"observations": 9 if self.with_patrols else 0, "track_points": 300, "incidents": 3, "incident_observations": 4}
+
+    def import_patrols(self, progress, stop):
+        out = super().import_patrols(progress, stop) if self.with_patrols else {"imported": [], "failed": {}, "stopped_early": False, "counts": dict(self.import_counts)}
+        progress({"phase": "incidents", "total": 3, "done": 0, "failed": 0, "already_imported": 0, "phase_skipped": 0})
+        progress({"phase": "incidents", "total": 3, "done": 3, "failed": len(self.incidents_failed), "already_imported": 0, "phase_skipped": 0})
+        out["counts"].update(attachments_posted=5, attachments_missing=1)
+        return {**out, "incidents_imported": [w["uuid"] for w in INCIDENTS if w["uuid"] not in self.incidents_failed],
+                "incidents_failed": dict(self.incidents_failed)}
+
+
+def test_incidents_are_counted_in_the_progress_and_the_import_row(env):
+    rc, load, _ = _run(env, "run", WithIncidents(), "queued")
+    p = load["progress"]
+    assert load["status"] == "done" and (p["incidents_total"], p["incidents_done"], p["incidents_failed"]) == (3, 3, 0)
+    assert p["patrols_total"] == len(PATROLS) and p["done"] == len(PATROLS), "the patrols' own count is as it was"
+    assert p["events"] == 13, "the incidents' observations are events too"
+    m = load["stages"]["import"]["metrics"]
+    assert (m["incidents_imported"], m["incidents_failed"], m["attachments_posted"], m["attachments_missing"]) == (3, 0, 5, 1)
+
+
+def test_a_load_with_no_incidents_says_nothing_of_them(env):
+    rc, load, _ = _run(env, "run", FakeMigration(), "queued")
+    assert "incidents_total" not in load["progress"] and "incidents_imported" not in load["stages"]["import"]["metrics"]
+
+
+def test_an_area_of_incidents_alone_is_loaded(env):
+    rc, load, _ = _run(env, "run", WithIncidents(patrols=False), "queued")
+    p = load["progress"]
+    assert load["status"] == "done" and p["patrols_total"] == 0 and (p["incidents_total"], p["incidents_done"]) == (3, 3) and p["events"] == 4
+
+
+def test_an_incident_that_failed_is_a_finding_and_the_load_needs_attention(env):
+    rc, load, _ = _run(env, "run", WithIncidents(incidents_failed={INCIDENTS[1]["uuid"]: "RuntimeError: rejected"}), "queued")
+    assert load["status"] == "needs_attention"
+    (f,) = [f for f in load["findings"] if f["code"] == "incidents_failed"]
+    assert "INC-2: RuntimeError: rejected" in f["detail"] and load["progress"]["incidents_failed"] == 1 and load["progress"]["incidents_done"] == 3
+
+
+def test_while_incidents_are_written_the_progress_counts_incidents(env):
+    store, load_job, ds, site, tmp = env
+    id = _load(store, ds, site, "queued")
+    live = []
+
+    class Watching(WithIncidents):
+        def import_patrols(self, progress, stop):
+            def spy(p):
+                progress(p)
+                live.append(dict(store.get_load(id)["progress"]))
+            return super().import_patrols(spy, stop)
+    load_job.Runner(store, id, "run", work=tmp / "work", migration_factory=lambda **kw: Watching(), check_token=lambda h, t: "ops",
+                    clock=Clock(), env={"LOAD_SOFT_DEADLINE_SECONDS": "100"}).run()
+    inc = [p for p in live if p.get("phase") == "incidents"]
+    assert inc and inc[-1]["done"] == 3 and inc[-1]["phase_total"] == 3 and inc[-1]["incidents_total"] == 3
+    assert all("phase_total" not in p for p in live if p.get("phase") != "incidents") and all(p["incidents_total"] == 3 for p in live)
+
+
+def test_a_plan_says_how_many_incidents_it_would_import(env):
+    rc, load, _ = _run(env, "plan", WithIncidents(), "planning")
+    assert load["status"] == "planned" and load["plan"]["incidents"] == {"total": 3, "already_done": 0, "events": 4}
+    m = load["stages"]["import"]["metrics"]
+    assert (m["incidents_planned"], m["incidents_already_done"]) == (3, 0)
+    rc, plain, _ = _run(env, "plan", FakeMigration(), "planning")
+    assert "incidents" not in plain["plan"]
+
+
+def test_a_file_the_bundle_does_not_hold_is_fetched_from_where_the_extraction_stored_it(env):
+    store, load_job, ds, site, tmp = env
+    wp = "0012644f-626b-4c52-bb22-3fa8ff36aa0e"
+    store.put_site_file(ds, f"attachments/{CA}/incidents/{wp.replace('-', '')}/ct_photo_0.png", b"the photo")
+    asked = {}
+
+    class Fetching(WithIncidents):
+        def import_patrols(self, progress, stop):
+            fetch = asked["fetch"]
+            a = {"uuid": "aaaaaaaa-0000-4000-8000-000000000001", "filename": "ct_photo_0.png", "path": f"attachments/{wp}/ct_photo_0.png"}
+            got = fetch(a)
+            asked["name"], asked["bytes"] = got.name, got.read_bytes()
+            asked["none"] = [fetch({**a, "path": p}) for p in (f"attachments/{wp}/absent.png", "attachments/not-a-uuid/x.png",
+                                                             f"attachments/{wp}/../../x", "elsewhere/x.png", None)]
+            return super().import_patrols(progress, stop)
+    id = _load(store, ds, site, "queued")
+    m = Fetching()
+    load_job.Runner(store, id, "run", work=tmp / "work", migration_factory=lambda **kw: asked.update(fetch=kw["attachment_fetcher"]) or m,
+                    check_token=lambda h, t: "ops", clock=Clock(), env={"LOAD_SOFT_DEADLINE_SECONDS": "100"}).run()
+    assert asked["name"] == "ct_photo_0.png" and asked["bytes"] == b"the photo", "named as SMART names it: EarthRanger takes the name from the file"
+    assert asked["none"] == [None] * 5
+    assert not (tmp / "work").exists() or not any(p.is_file() for p in (tmp / "work").rglob("ct_photo_0.png")), "the work folder goes with the run"

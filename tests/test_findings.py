@@ -224,7 +224,7 @@ def test_a_finding_the_rules_do_not_recognise_has_no_key(findings):
 def test_every_key_the_module_can_emit_is_listed(findings):
     assert {"checklist.team", "preflight.event_types.unmatched", "preflight.inactive_members.stranded", "import.patrols_failed",
             "datamodel.site_token_rejected"} <= findings.FINDING_KEYS
-    assert "preflight.check_failed" not in findings.FINDING_KEYS and len(findings.FINDING_KEYS) == 35
+    assert "preflight.check_failed" not in findings.FINDING_KEYS and len(findings.FINDING_KEYS) == 36
 
 
 def test_a_plans_findings_for_what_the_run_creates_say_so(findings):
@@ -263,7 +263,7 @@ def test_every_key_a_rule_assigns_is_one_the_module_lists(findings):
                                    + [PRE("event_types", "blocking", phrase) for phrase, _ in findings._EVENT_TYPE_VARIANTS]
                                    + [PRE("inactive_members", "blocking", "x"), PRE("leg_span", "warning", "x (3 leg days as stored)")],
                                    "warnings": [PRE("inactive_members", "warning", "x"), PRE("timezone", "warning", "the bundle's timezone Asia/Manila was inferred")]})
-    keys = [f["key"] for f in cl + pre] + [findings.from_failed_patrols({"u": "e"}, {})[0]["key"], findings.token_rejected("x")["key"],
+    keys = [f["key"] for f in cl + pre] + [findings.from_failed_patrols({"u": "e"}, {})[0]["key"], findings.from_failed_incidents({"u": "e"}, {})[0]["key"], findings.token_rejected("x")["key"],
                                         findings.shared_set_changes(datamodel_stats={"event_types_unchanged": 1, "choices_created": 1})["key"],
                                         findings.event_types_overwritten(DIFFER)["key"], findings.event_types_missing_fields(DIFFER)["key"]]
     assert None not in keys and set(keys) == set(findings.FINDING_KEYS)
@@ -346,3 +346,10 @@ def test_the_plan_carries_the_differences(findings):
     assert len(plan["event_types"]["differ"]) == findings.LIST_CAP and plan["event_types"]["more"]["differ"] == 3
     plan = findings.build_plan(**kw)   # a caller from before the choice
     assert plan["event_types"]["differ"] == [] and plan["existing_event_types"] == "update"
+
+
+def test_failed_incidents_are_a_blocking_finding_of_their_own(findings):
+    assert findings.from_failed_incidents({}, {}) == []
+    (f,) = findings.from_failed_incidents({"u1": "boom", "u2": "bang"}, {"u1": "INC-1"})
+    assert f["code"] == "incidents_failed" and f["stage"] == "import" and f["severity"] == "blocking"
+    assert f["key"] == "import.incidents_failed" and f["params"] == {"count": 2} and "INC-1: boom" in f["detail"] and "u2: bang" in f["detail"]

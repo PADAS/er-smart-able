@@ -474,6 +474,22 @@ class LocalStore:
     def fetch_export(self, id: str, ca_dir: str, dest: Path) -> Path:
         return self._p(id) / "export" / safe_relpath(ca_dir)  # already local
 
+    def put_site_file(self, id: str, relpath: str, data: bytes):
+        """One file of the site, written on its own: an incident's attachment, stored as it is read
+        from the backup and never held with the rest (job.store_incident_files)."""
+        f = self._p(id) / "site" / safe_relpath(relpath)
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_bytes(data)
+
+    def fetch_site_file(self, id: str, relpath: str, dest: Path):
+        """A copy of one file of the site at dest, or None when the site has no such file."""
+        f = self._p(id) / "site" / safe_relpath(relpath)
+        if not f.is_file():
+            return None
+        Path(dest).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(f, dest)
+        return Path(dest)
+
     def open_site_file(self, id: str, relpath: str):
         f = self._p(id) / "site" / safe_relpath(relpath)
         if not f.is_file():
@@ -894,6 +910,23 @@ class GcpStore:
             target.parent.mkdir(parents=True, exist_ok=True)
             blob.download_to_filename(str(target))
         return dest
+
+    def put_site_file(self, id: str, relpath: str, data: bytes):
+        """One file of the site, written on its own: an incident's attachment, stored as it is read
+        from the backup and never held with the rest (job.store_incident_files)."""
+        rel = safe_relpath(relpath)
+        self.bucket.blob(f"datasets/{id}/site/{rel}").upload_from_string(data, content_type=site_content_type(rel))
+
+    def fetch_site_file(self, id: str, relpath: str, dest: Path):
+        """A copy of one file of the site at dest, or None when the site has no such file."""
+        from google.api_core.exceptions import NotFound
+        Path(dest).parent.mkdir(parents=True, exist_ok=True)
+        try:
+            self.bucket.blob(f"datasets/{id}/site/{safe_relpath(relpath)}").download_to_filename(str(dest))
+        except NotFound:
+            Path(dest).unlink(missing_ok=True)
+            return None
+        return Path(dest)
 
     def open_site_file(self, id: str, relpath: str):
         blob = self.bucket.blob(f"datasets/{id}/site/{safe_relpath(relpath)}")

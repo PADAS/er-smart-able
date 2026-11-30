@@ -320,3 +320,113 @@ together exceed the job's memory would.
 
 Not migrated, and now said in the log: incident attachments, reports
 and maps in the filestore.
+
+## 2026-11-30: Independent incidents are written into the bundle
+
+SMART records an incident outside any patrol as a waypoint with source
+`INDINC` and no `patrol_waypoint` row. The bundle carried only patrols,
+so a conservation area that records incidents, and no patrols, had no
+bundle at all (HWC Namibia: 5 patrols, 2,507 incidents).
+
+A bundle with incidents has `incidents.json`: each incident written as a
+patrol's waypoint is, by the same function, without the leg day, and
+with its incident type (SMART 8.1) and configurable model. Such a
+bundle says `bundle_schema_version` 3, so that an importer that knows
+only patrols refuses it and does not load the patrols and leave the
+incidents out without a word. A bundle with no incidents is version 2,
+as before, and has no such file.
+
+An observation now carries `attachments` too. SMART Mobile stores an
+incident's photos against the observation (`observation_attachment`),
+not the waypoint (`wp_attachments`), and the export read only the
+second. The files are in the waypoint's folder either way:
+`filestore/<ca>/incidents/<waypoint uuid>/` for an incident.
+
+Not done yet: the incident files themselves. The extraction job leaves
+`incidents/` out of what it unpacks (the note above), the browser does
+not show incidents, and the importer does not read `incidents.json`.
+
+## 2026-11-30: Incident attachments are decrypted at extraction and stored with the site
+
+An incident's files are most of a backup that records incidents: 19.8 GB
+of one that is 19.9 GB. The extraction job cannot unpack them (its disk
+is its memory, 16 GB), and the load job cannot fetch them with the
+bundle for the same reason.
+
+At extraction, after the site is published, the job reads each incident
+file from the zip where it is stored, decrypts it and writes it to
+`site/attachments/<ca uuid>/incidents/<waypoint>/<file>`, eight at a
+time. That is the filestore's own layout, where the browser looks for a
+patrol's attachments too. None is on the job's disk. The rule is
+`extract/decrypt_filestore.sh`'s (AES-128-CBC, the conservation area's
+uuid as the key, the first 16 bytes the IV), in Python rather than
+openssl; a test decrypts the same files both ways.
+
+A file that is not encrypted is told by how it begins: as a JPEG, PNG,
+PDF or GIF does. The script tested two bytes. An encrypted file begins
+with its IV, which is random, so about one encrypted file in 16,000
+passed for plaintext and was copied as it was: unreadable, and counted
+as done. With 20,000 incident files that is about one a backup. Both
+now test the whole signature (3 to 8 bytes; the script its first four),
+and the job also tries such a file as an encrypted one and takes what
+comes out when that is itself an image or a PDF.
+
+The bundle lists an incident's attachments at the path they would have
+in it, and does not hold them: the job sets
+`SMART_ABLE_INCIDENT_FILES=apart`, which tells the export their absence
+is not a warning. A load fetches each from the site as it uploads it.
+Run from the command line, `./smart-able` decrypts `incidents/` with
+the rest and the bundle holds copies, as for patrols.
+
+Chosen over decrypting at load time from the uploaded zip, which stores
+nothing more but stops working when the zip is deleted after 30 days,
+and leaves the browser without them. The cost is a decrypted copy in
+storage for as long as the dataset exists.
+
+A re-extraction stores them all again: publishing the site clears what
+was there.
+
+The files are personal records, not only photos: human-wildlife conflict
+claims, with documents named for the claimant and cases of injury and
+death. In SMART they are encrypted; here they are stored in the clear.
+Accepted (Chris Doehring, 2026-11-30) on two conditions, both checked
+against the live bucket that day:
+
+- the bucket is private: `public_access_prevention = "enforced"` and
+  `uniform_bucket_level_access = true` (`web/infra/main.tf`);
+- objects are encrypted at rest with Google Cloud Storage's standard
+  encryption: the bucket has no key of its own set, so Google's is used.
+
+Who can read them: the app's runtime service account, anyone with a
+role on the project that reads storage (its owners, editors and
+viewers), and, through the app, the dataset's owner and whoever it is
+shared with. Unlike the uploaded zip they have no expiry: they go when
+the dataset is deleted, and a deleted object can be restored for 7 days
+(the bucket's soft-delete window).
+
+## 2026-11-30: A load imports the area's incidents, and fetches their files from the site
+
+The load job pins er-smart-sync 0.16.0, which reads a bundle's
+independent incidents and writes each as events on no patrol, after the
+patrols' events and before the tracks.
+
+- A load's date window selects incidents by each incident's own day. A
+  data-model-only load imports none.
+- A file the bundle lists and does not hold is fetched as it is sent:
+  the load job maps the bundle's `attachments/<waypoint>/<file>` to the
+  site's `attachments/<ca>/incidents/<waypoint>/<file>`, where the
+  extraction stored it, copies it to the job's work folder under its
+  own name (EarthRanger takes the name from the file) and er-smart-sync
+  removes it once sent. One file at a time is on the job's disk.
+- Progress keeps `patrols_total`, `done` and `failed` for the patrols.
+  While incidents are written the phase is `incidents`, `done` and
+  `failed` count incidents and `phase_total` is how many there are. A
+  finished load has `incidents_total`, `incidents_done` and
+  `incidents_failed` beside the patrols' counts. A load of an area with
+  no incidents has none of these fields.
+- Incidents that failed are a blocking finding of their own
+  (`import.incidents_failed`); Continue retries only those.
+
+Not done: the Match rangers list counts a person's patrols and not the
+incidents they recorded, so someone who only recorded incidents is
+listed with no patrols.

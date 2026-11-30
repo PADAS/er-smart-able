@@ -8,6 +8,7 @@ export/bundle.schema.json.
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import struct
 from collections import defaultdict
@@ -24,6 +25,9 @@ from .timezone import localize, plausible_epoch_ms, track_ms_iso
 from .wkb import parse_track_wkb
 
 BUNDLE_SCHEMA_VERSION = 2
+# A bundle with independent incidents says 3: an importer that knows only patrols refuses it, where it
+# would otherwise load the patrols and leave the incidents out without a word.
+BUNDLE_SCHEMA_VERSION_INCIDENTS = 3
 
 
 def H(u: Optional[str]) -> Optional[str]:
@@ -48,13 +52,28 @@ def leg_day_span(day: date, start: Optional[time], end: Optional[time], zone: Zo
     return s, localize(datetime.combine(end_day, end), zone)
 
 
+def uuid_patrol_types(db: SmartDb) -> bool:
+    """Whether this database is SMART 8.1 or later in how it stores patrol types (see build_reference)."""
+    return "patrol_type" not in db.cols("patrol")
+
+
 def build_reference(db: SmartDb, ca_uuid: str) -> dict:
     L = db.labels(ca_uuid)
     ref: dict = {}
-    ref["patrol_types"] = [{"key": r["patrol_type"], "active": bool(r["is_active"]), "max_speed": r["max_speed"]}
-                           for r in db.rows(f"SELECT patrol_type, is_active, max_speed FROM {db.t('patrol_type')} WHERE ca_uuid = ? ORDER BY patrol_type", [ca_uuid])]
+    # Through SMART 8.0 a patrol type is one of three codes (GROUND, MARINE, AIR), stored by name on the
+    # patrol and the transport. 8.1 makes patrol types a list the conservation area keeps: patrol_type has
+    # a uuid and a keyid, the patrol and the transport point at it, and the speed limit moved to the transport.
+    if uuid_patrol_types(db):
+        ref["patrol_types"] = [{"key": r["keyid"], "active": bool(r["is_active"]), "max_speed": None}
+                               for r in db.rows(f"SELECT keyid, is_active FROM {db.t('patrol_type')} WHERE ca_uuid = ? ORDER BY keyid", [ca_uuid])]
+        transports = db.rows(f"SELECT t.uuid, t.keyid, pt.keyid AS patrol_type, t.is_active FROM {db.t('patrol_transport')} t "
+                             f"LEFT JOIN {db.t('patrol_type')} pt ON pt.uuid = t.patrol_type_uuid WHERE t.ca_uuid = ? ORDER BY t.keyid", [ca_uuid])
+    else:
+        ref["patrol_types"] = [{"key": r["patrol_type"], "active": bool(r["is_active"]), "max_speed": r["max_speed"]}
+                               for r in db.rows(f"SELECT patrol_type, is_active, max_speed FROM {db.t('patrol_type')} WHERE ca_uuid = ? ORDER BY patrol_type", [ca_uuid])]
+        transports = db.rows(f"SELECT uuid, keyid, patrol_type, is_active FROM {db.t('patrol_transport')} WHERE ca_uuid = ? ORDER BY keyid", [ca_uuid])
     ref["transports"] = [{"uuid": H(r["uuid"]), "key": r["keyid"], **_lab(L, r["uuid"]), "patrol_type": r["patrol_type"], "active": bool(r["is_active"])}
-                         for r in db.rows(f"SELECT uuid, keyid, patrol_type, is_active FROM {db.t('patrol_transport')} WHERE ca_uuid = ? ORDER BY keyid", [ca_uuid])]
+                         for r in transports]
     ref["mandates"] = [{"uuid": H(r["uuid"]), "key": r["keyid"], **_lab(L, r["uuid"]), "active": bool(r["is_active"])}
                        for r in db.rows(f"SELECT uuid, keyid, is_active FROM {db.t('patrol_mandate')} WHERE ca_uuid = ? ORDER BY keyid", [ca_uuid])]
     ref["stations"] = [{"uuid": H(r["uuid"]), **_lab(L, r["desc_uuid"]), "active": bool(r["is_active"])}
@@ -132,15 +151,131 @@ def typed_value(att_type: str, row: dict, mlist_rows: List[dict], L: Labels) -> 
     return out
 
 
-def build_patrols(db: SmartDb, ca_uuid: str, zone: ZoneInfo, attachments_root: Optional[Path], out_dir: Optional[Path], warnings: List[str]) -> dict:
+def waypoint_builder(db: SmartDb, ca_uuid: str, zone: ZoneInfo, attachments_root: Optional[Path], out_dir: Optional[Path], warnings: List[str]):
+    """Returns waypoint(w, files_dir, missing=None): one waypoint row as the bundle writes it, with its
+    observations and attachments. A patrol's waypoints and independent incidents are the same thing in
+    SMART but for what they hang from, and are written by this one function.
+
+    files_dir is where that waypoint's files are in the filestore, under the conservation area's folder:
+    patrol/<patrol uuid> or incidents/<waypoint uuid>. A file the filestore lacks is a warning each, or,
+    when a list is passed as `missing`, is added to it for the caller to say once."""
     L = db.labels(ca_uuid)
     cats = {r["uuid"]: r for r in db.rows(f"SELECT uuid, hkey FROM {db.t('dm_category')} WHERE ca_uuid = ?", [ca_uuid])}
+    groups: Dict[str, list] = defaultdict(list)       # wp uuid -> group rows
+    obs_by_group: Dict[str, list] = defaultdict(list)
+    for r in db.rows(f"SELECT g.uuid, g.wp_uuid FROM {db.t('wp_observation_group')} g JOIN {db.t('waypoint')} w ON w.uuid = g.wp_uuid WHERE w.ca_uuid = ? ORDER BY g.uuid", [ca_uuid]):
+        groups[r["wp_uuid"]].append(r)
+    for r in db.rows(f"SELECT o.uuid, o.wp_group_uuid, o.category_uuid, o.employee_uuid FROM {db.t('wp_observation')} o "
+                     f"JOIN {db.t('wp_observation_group')} g ON g.uuid = o.wp_group_uuid JOIN {db.t('waypoint')} w ON w.uuid = g.wp_uuid "
+                     f"WHERE w.ca_uuid = ? ORDER BY o.uuid", [ca_uuid]):
+        obs_by_group[r["wp_group_uuid"]].append(r)
+    vals: Dict[str, list] = defaultdict(list)
+    for r in db.rows(f"SELECT v.uuid, v.observation_uuid, a.keyid, a.att_type, v.list_element_uuid, le.keyid AS list_keyid, v.tree_node_uuid, tn.hkey AS tree_hkey, "
+                     f"v.number_value, v.string_value FROM {db.t('wp_observation_attributes')} v JOIN {db.t('dm_attribute')} a ON a.uuid = v.attribute_uuid "
+                     f"LEFT JOIN {db.t('dm_attribute_list')} le ON le.uuid = v.list_element_uuid LEFT JOIN {db.t('dm_attribute_tree')} tn ON tn.uuid = v.tree_node_uuid "
+                     f"JOIN {db.t('wp_observation')} o ON o.uuid = v.observation_uuid JOIN {db.t('wp_observation_group')} g ON g.uuid = o.wp_group_uuid "
+                     f"JOIN {db.t('waypoint')} w ON w.uuid = g.wp_uuid WHERE w.ca_uuid = ? ORDER BY a.keyid, v.uuid", [ca_uuid]):
+        vals[r["observation_uuid"]].append(r)
+    mlist: Dict[str, list] = defaultdict(list)
+    if db.has("wp_observation_attributes_list"):
+        for r in db.rows(f"SELECT m.observation_attribute_uuid, m.list_element_uuid, le.keyid AS list_keyid FROM {db.t('wp_observation_attributes_list')} m "
+                         f"JOIN {db.t('dm_attribute_list')} le ON le.uuid = m.list_element_uuid ORDER BY le.list_order, le.keyid"):
+            mlist[r["observation_attribute_uuid"]].append(r)
+    atts: Dict[str, list] = defaultdict(list)
+    for r in db.rows(f"SELECT a.uuid, a.wp_uuid, a.filename FROM {db.t('wp_attachments')} a JOIN {db.t('waypoint')} w ON w.uuid = a.wp_uuid WHERE w.ca_uuid = ? ORDER BY a.filename", [ca_uuid]):
+        atts[r["wp_uuid"]].append(r)
+    # a file can also belong to one observation of a waypoint (SMART Mobile's photos of an incident do).
+    # It is stored in the waypoint's folder, beside the waypoint's own
+    oatts: Dict[str, list] = defaultdict(list)
+    if db.has("observation_attachment"):
+        for r in db.rows(f"SELECT a.uuid, a.obs_uuid, a.filename FROM {db.t('observation_attachment')} a JOIN {db.t('wp_observation')} o ON o.uuid = a.obs_uuid "
+                         f"JOIN {db.t('wp_observation_group')} g ON g.uuid = o.wp_group_uuid JOIN {db.t('waypoint')} w ON w.uuid = g.wp_uuid "
+                         f"WHERE w.ca_uuid = ? ORDER BY a.filename, a.uuid", [ca_uuid]):
+            oatts[r["obs_uuid"]].append(r)
+
+    def files_of(w: dict, rows: list, files_dir: str, missing) -> list:
+        files = []
+        for a in rows:
+            name = a["filename"] or ""
+            if (not name or Path(name).name != name or PureWindowsPath(name).name != name
+                    or "\\" in name or ":" in name or name in (".", "..")):
+                warnings.append(f"attachment {name!r} of waypoint {H(w['uuid'])} has a path in its name; left out")
+                continue
+            rel = f"attachments/{H(w['uuid'])}/{a['filename']}"
+            src = attachments_root / ca_uuid / files_dir / a["filename"] if attachments_root else None
+            if src is not None and src.exists() and src.stat().st_size == 0:
+                # SMART kept a zero-length photo; EarthRanger rejects an empty upload, so the importer must never see it
+                warnings.append(f"attachment {a['filename']} of waypoint {H(w['uuid'])} is empty; left out")
+                continue
+            if src is not None and src.exists():
+                if out_dir is not None:
+                    dst = out_dir / rel
+                    dst.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copyfile(src, dst)
+            elif missing is not None:
+                missing.append(rel)
+            else:
+                warnings.append(f"attachment {a['filename']} of waypoint {H(w['uuid'])} is not in the extracted filestore")
+            files.append({"uuid": H(a["uuid"]), "filename": a["filename"], "path": rel})
+        return files
+
+    def waypoint(w: dict, files_dir: str, missing=None) -> dict:
+        ogs = []
+        for g in groups.get(w["uuid"], []):
+            obs = []
+            for o in obs_by_group.get(g["uuid"], []):
+                hkey = (cats.get(o["category_uuid"]) or {}).get("hkey") or ""
+                obs.append({"uuid": H(o["uuid"]), "category_key": hkey.rstrip("."), "category_hkey": hkey, "employee_uuid": H(o["employee_uuid"]),
+                            "attributes": [typed_value(v["att_type"], v, mlist.get(v["uuid"], []), L) for v in vals.get(o["uuid"], [])],
+                            "attachments": files_of(w, oatts.get(o["uuid"], []), files_dir, missing)})
+            ogs.append({"uuid": H(g["uuid"]), "observations": obs})
+        loc = [w["x"], w["y"]] if w["x"] is not None and w["y"] is not None else None
+        if loc and not (-180 <= loc[0] <= 180 and -90 <= loc[1] <= 90):
+            warnings.append(f"waypoint {H(w['uuid'])} has coordinates outside WGS 84 range: {loc}")
+        return {"uuid": H(w["uuid"]), "id": w["id"],
+                "time": localize(w["datetime"], zone) if w["datetime"] is not None else None, "location": loc,
+                "comment": w["wp_comment"], "source": w["source"], "last_modified_by_uuid": H(w["last_modified_by"]),
+                "attachments": files_of(w, atts.get(w["uuid"], []), files_dir, missing), "observation_groups": ogs}
+
+    return waypoint
+
+
+INCIDENT_SOURCE = "INDINC"   # waypoint.source of an independent incident
+
+
+def build_incidents(db: SmartDb, ca_uuid: str, waypoint, warnings: List[str], files_apart: bool = False) -> dict:
+    """The conservation area's independent incidents: waypoints recorded on their own, outside any patrol.
+    Each is written as a patrol's waypoint is, without the leg day, and with what kind of incident it is
+    (SMART 8.1) and the configurable model it was recorded with.
+
+    files_apart: the incidents' files were not extracted with the rest and are stored on their own
+    (the hosted job does this; they can be far more than fits beside the bundle). They are listed all
+    the same, at the path they would have, and their absence here is not a warning."""
+    cols = db.cols("waypoint")
+    kind = (f"(SELECT keyid FROM {db.t('incident_type')} t WHERE t.uuid = w.incident_type_uuid)"
+            if "incident_type_uuid" in cols and db.has("incident_type") else "NULL")
+    cm = "w.source_cm_uuid" if "source_cm_uuid" in cols else "NULL"
+    rows = db.rows(f"SELECT w.uuid, w.id, w.x, w.y, w.datetime, w.wp_comment, w.source, w.last_modified_by, {kind} AS incident_type, {cm} AS cm_uuid "
+                   f"FROM {db.t('waypoint')} w WHERE w.ca_uuid = ? AND w.source = ? "
+                   f"AND NOT EXISTS (SELECT 1 FROM {db.t('patrol_waypoint')} pw WHERE pw.wp_uuid = w.uuid) ORDER BY w.datetime, w.uuid",
+                   [ca_uuid, INCIDENT_SOURCE])
+    missing: List[str] = []
+    out = [{**waypoint(w, f"incidents/{w['uuid']}", missing), "incident_type": w["incident_type"], "configurable_model_uuid": H(w["cm_uuid"])} for w in rows]
+    if missing and not files_apart:
+        total = sum(len(i["attachments"]) + sum(len(o["attachments"]) for g in i["observation_groups"] for o in g["observations"]) for i in out)
+        warnings.append(f"{len(missing)} of {total} incident attachments are not in the extracted filestore")
+    return {"incidents": out}
+
+
+def build_patrols(db: SmartDb, ca_uuid: str, zone: ZoneInfo, attachments_root: Optional[Path], out_dir: Optional[Path], warnings: List[str], waypoint=None) -> dict:
     tracked = {r["patrol_leg_day_uuid"] for r in db.rows(
         f"SELECT t.patrol_leg_day_uuid FROM {db.t('track')} t JOIN {db.t('patrol_leg_day')} d ON d.uuid = t.patrol_leg_day_uuid "
         f"JOIN {db.t('patrol_leg')} l ON l.uuid = d.patrol_leg_uuid JOIN {db.t('patrol')} p ON p.uuid = l.patrol_uuid WHERE p.ca_uuid = ?", [ca_uuid])}
 
-    patrols = db.rows(f"SELECT uuid, id, patrol_type, station_uuid, team_uuid, objective, comment, is_armed, start_date, end_date "
-                      f"FROM {db.t('patrol')} WHERE ca_uuid = ? ORDER BY start_date, id, uuid", [ca_uuid])
+    ptype = (f"(SELECT keyid FROM {db.t('patrol_type')} pt WHERE pt.uuid = p.patrol_type_uuid) AS patrol_type"
+             if uuid_patrol_types(db) else "p.patrol_type")
+    patrols = db.rows(f"SELECT p.uuid, p.id, {ptype}, p.station_uuid, p.team_uuid, p.objective, p.comment, p.is_armed, p.start_date, p.end_date "
+                      f"FROM {db.t('patrol')} p WHERE p.ca_uuid = ? ORDER BY p.start_date, p.id, p.uuid", [ca_uuid])
     legs: Dict[str, list] = defaultdict(list)
     for r in db.rows(f"SELECT l.uuid, l.patrol_uuid, l.id, l.transport_uuid, l.mandate_uuid, l.start_date, l.end_date FROM {db.t('patrol_leg')} l "
                      f"JOIN {db.t('patrol')} p ON p.uuid = l.patrol_uuid WHERE p.ca_uuid = ? ORDER BY l.start_date, l.id, l.uuid", [ca_uuid]):
@@ -179,67 +314,7 @@ def build_patrols(db: SmartDb, ca_uuid: str, zone: ZoneInfo, attachments_root: O
                      f"LEFT JOIN {db.t('patrol_leg_day')} d ON d.uuid = pw.leg_day_uuid WHERE w.ca_uuid = ? AND d.uuid IS NULL", [ca_uuid]):
         warnings.append(f"waypoint {H(r['wp_uuid'])} links to a leg day that does not exist; left out")
 
-    groups: Dict[str, list] = defaultdict(list)       # wp uuid -> group rows
-    obs_by_group: Dict[str, list] = defaultdict(list)
-    for r in db.rows(f"SELECT g.uuid, g.wp_uuid FROM {db.t('wp_observation_group')} g JOIN {db.t('waypoint')} w ON w.uuid = g.wp_uuid WHERE w.ca_uuid = ? ORDER BY g.uuid", [ca_uuid]):
-        groups[r["wp_uuid"]].append(r)
-    for r in db.rows(f"SELECT o.uuid, o.wp_group_uuid, o.category_uuid, o.employee_uuid FROM {db.t('wp_observation')} o "
-                     f"JOIN {db.t('wp_observation_group')} g ON g.uuid = o.wp_group_uuid JOIN {db.t('waypoint')} w ON w.uuid = g.wp_uuid "
-                     f"WHERE w.ca_uuid = ? ORDER BY o.uuid", [ca_uuid]):
-        obs_by_group[r["wp_group_uuid"]].append(r)
-    vals: Dict[str, list] = defaultdict(list)
-    for r in db.rows(f"SELECT v.uuid, v.observation_uuid, a.keyid, a.att_type, v.list_element_uuid, le.keyid AS list_keyid, v.tree_node_uuid, tn.hkey AS tree_hkey, "
-                     f"v.number_value, v.string_value FROM {db.t('wp_observation_attributes')} v JOIN {db.t('dm_attribute')} a ON a.uuid = v.attribute_uuid "
-                     f"LEFT JOIN {db.t('dm_attribute_list')} le ON le.uuid = v.list_element_uuid LEFT JOIN {db.t('dm_attribute_tree')} tn ON tn.uuid = v.tree_node_uuid "
-                     f"JOIN {db.t('wp_observation')} o ON o.uuid = v.observation_uuid JOIN {db.t('wp_observation_group')} g ON g.uuid = o.wp_group_uuid "
-                     f"JOIN {db.t('waypoint')} w ON w.uuid = g.wp_uuid WHERE w.ca_uuid = ? ORDER BY a.keyid, v.uuid", [ca_uuid]):
-        vals[r["observation_uuid"]].append(r)
-    mlist: Dict[str, list] = defaultdict(list)
-    if db.has("wp_observation_attributes_list"):
-        for r in db.rows(f"SELECT m.observation_attribute_uuid, m.list_element_uuid, le.keyid AS list_keyid FROM {db.t('wp_observation_attributes_list')} m "
-                         f"JOIN {db.t('dm_attribute_list')} le ON le.uuid = m.list_element_uuid ORDER BY le.list_order, le.keyid"):
-            mlist[r["observation_attribute_uuid"]].append(r)
-    atts: Dict[str, list] = defaultdict(list)
-    for r in db.rows(f"SELECT a.uuid, a.wp_uuid, a.filename FROM {db.t('wp_attachments')} a JOIN {db.t('waypoint')} w ON w.uuid = a.wp_uuid WHERE w.ca_uuid = ? ORDER BY a.filename", [ca_uuid]):
-        atts[r["wp_uuid"]].append(r)
-
-    def waypoint(w: dict) -> dict:
-        files = []
-        for a in atts.get(w["uuid"], []):
-            name = a["filename"] or ""
-            if (not name or Path(name).name != name or PureWindowsPath(name).name != name
-                    or "\\" in name or ":" in name or name in (".", "..")):
-                warnings.append(f"attachment {name!r} of waypoint {H(w['uuid'])} has a path in its name; left out")
-                continue
-            rel = f"attachments/{H(w['uuid'])}/{a['filename']}"
-            src = attachments_root / ca_uuid / "patrol" / wp_patrol[w["uuid"]] / a["filename"] if attachments_root else None
-            if src is not None and src.exists() and src.stat().st_size == 0:
-                # SMART kept a zero-length photo; EarthRanger rejects an empty upload, so the importer must never see it
-                warnings.append(f"attachment {a['filename']} of waypoint {H(w['uuid'])} is empty; left out")
-                continue
-            if src is not None and src.exists():
-                if out_dir is not None:
-                    dst = out_dir / rel
-                    dst.parent.mkdir(parents=True, exist_ok=True)
-                    shutil.copyfile(src, dst)
-            else:
-                warnings.append(f"attachment {a['filename']} of waypoint {H(w['uuid'])} is not in the extracted filestore")
-            files.append({"uuid": H(a["uuid"]), "filename": a["filename"], "path": rel})
-        ogs = []
-        for g in groups.get(w["uuid"], []):
-            obs = []
-            for o in obs_by_group.get(g["uuid"], []):
-                hkey = (cats.get(o["category_uuid"]) or {}).get("hkey") or ""
-                obs.append({"uuid": H(o["uuid"]), "category_key": hkey.rstrip("."), "category_hkey": hkey, "employee_uuid": H(o["employee_uuid"]),
-                            "attributes": [typed_value(v["att_type"], v, mlist.get(v["uuid"], []), L) for v in vals.get(o["uuid"], [])]})
-            ogs.append({"uuid": H(g["uuid"]), "observations": obs})
-        loc = [w["x"], w["y"]] if w["x"] is not None and w["y"] is not None else None
-        if loc and not (-180 <= loc[0] <= 180 and -90 <= loc[1] <= 90):
-            warnings.append(f"waypoint {H(w['uuid'])} has coordinates outside WGS 84 range: {loc}")
-        return {"uuid": H(w["uuid"]), "id": w["id"], "leg_day_uuid": H(w["leg_day_uuid"]),
-                "time": localize(w["datetime"], zone) if w["datetime"] is not None else None, "location": loc,
-                "comment": w["wp_comment"], "source": w["source"], "last_modified_by_uuid": H(w["last_modified_by"]),
-                "attachments": files, "observation_groups": ogs}
+    waypoint = waypoint or waypoint_builder(db, ca_uuid, zone, attachments_root, out_dir, warnings)
 
     out = []
     placeholder_legs = 0
@@ -260,7 +335,7 @@ def build_patrols(db: SmartDb, ca_uuid: str, zone: ZoneInfo, attachments_root: O
             placeholder_legs += placeholder
             pl.append({"uuid": H(l["uuid"]), "id": l["id"], "transport_uuid": H(l["transport_uuid"]), "mandate_uuid": H(l["mandate_uuid"]),
                        "start_date": iso_date(l["start_date"]), "end_date": iso_date(l["end_date"]), "placeholder_dates": placeholder,
-                       "members": members.get(l["uuid"], []), "days": dl, "waypoints": [waypoint(w) for w in wps_by_leg.get(l["uuid"], [])]})
+                       "members": members.get(l["uuid"], []), "days": dl, "waypoints": [{**waypoint(w, f"patrol/{wp_patrol[w['uuid']]}"), "leg_day_uuid": H(w["leg_day_uuid"])} for w in wps_by_leg.get(l["uuid"], [])]})
         out.append({"uuid": H(p["uuid"]), "id": p["id"], "patrol_type": p["patrol_type"], "station_uuid": H(p["station_uuid"]), "team_uuid": H(p["team_uuid"]),
                     "objective": p["objective"], "comment": p["comment"], "armed": None if p["is_armed"] is None else bool(p["is_armed"]),
                     "start_date": iso_date(p["start_date"]), "end_date": iso_date(p["end_date"]), "attributes": pattrs.get(p["uuid"], []), "legs": pl})
@@ -363,7 +438,7 @@ def time_coverage(patrols: dict, tracks: dict) -> dict:
 
 def build_manifest(db: SmartDb, ca: CA, zone_name: str, zone_source: str, source: dict, counts: dict, coverage: dict, warnings: List[str]) -> dict:
     langs = db.languages(ca.uuid)
-    return {"bundle_schema_version": BUNDLE_SCHEMA_VERSION,
+    return {"bundle_schema_version": BUNDLE_SCHEMA_VERSION_INCIDENTS if counts.get("incidents") else BUNDLE_SCHEMA_VERSION,
             "generated_at": datetime.now(_tz.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z"),
             "generator": {"name": "smart-able", "version": version()},
             "source": {"kind": source.get("kind"), "file": source.get("file"), "smart_version": db.smart_version()},
@@ -386,14 +461,20 @@ def write_bundle(db: SmartDb, ca: CA, out_dir: Path, zone_name: str, zone_source
     loaded = load_tracks(db, ca.uuid, warnings)
     tracks = build_tracks(db, ca.uuid, zone, warnings, loaded)
     check_track_offset(db, ca.uuid, warnings, loaded)
-    patrols = build_patrols(db, ca.uuid, zone, attachments_root, out_dir, warnings)
+    waypoint = waypoint_builder(db, ca.uuid, zone, attachments_root, out_dir, warnings)
+    patrols = build_patrols(db, ca.uuid, zone, attachments_root, out_dir, warnings, waypoint)
+    incidents = build_incidents(db, ca.uuid, waypoint, warnings, files_apart=os.environ.get("SMART_ABLE_INCIDENT_FILES") == "apart")
     reference = build_reference(db, ca.uuid)
     legs = [l for p in patrols["patrols"] for l in p["legs"]]
     wps = [w for l in legs for w in l["waypoints"]]
+    files = lambda ws: sum(len(w["attachments"]) + sum(len(o.get("attachments", [])) for g in w["observation_groups"] for o in g["observations"]) for w in ws)
+    inc = incidents["incidents"]
     counts = {"patrols": len(patrols["patrols"]), "legs": len(legs), "leg_days": sum(len(l["days"]) for l in legs),
               "waypoints": len(wps), "observations": sum(len(g["observations"]) for w in wps for g in w["observation_groups"]),
               "tracks": len(tracks["tracks"]), "track_points": sum(len(p["coordinates"]) for t in tracks["tracks"] for p in t["parts"]),
-              "employees": len(reference["employees"]), "attachments": sum(len(w["attachments"]) for w in wps)}
+              "employees": len(reference["employees"]), "attachments": files(wps),
+              "incidents": len(inc), "incident_observations": sum(len(g["observations"]) for w in inc for g in w["observation_groups"]),
+              "incident_attachments": files(inc)}
     coverage = time_coverage(patrols, tracks)
     if coverage["date_only"]:
         warnings.append(f"{coverage['date_only']} of {coverage['leg_days']} leg days have no times at all (no track, no start/end, no timed waypoint); "
@@ -401,11 +482,16 @@ def write_bundle(db: SmartDb, ca: CA, out_dir: Path, zone_name: str, zone_source
     manifest = build_manifest(db, ca, zone_name, zone_source, source, counts, coverage, warnings)
     for name, doc in (("reference.json", reference), ("patrols.json", patrols), ("manifest.json", manifest)):
         (out_dir / name).write_text(json.dumps(doc, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    if inc:   # only when there are some: a bundle of patrols alone is as it was
+        (out_dir / INCIDENTS_FILE).write_text(json.dumps(incidents, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    else:
+        (out_dir / INCIDENTS_FILE).unlink(missing_ok=True)
     write_tracks(tracks["tracks"], out_dir)
     return manifest
 
 
 TRACKS_JSONL, TRACKS_INDEX = "tracks.jsonl", "tracks.index.json"
+INCIDENTS_FILE = "incidents.json"
 
 
 def track_points(track: dict) -> int:
@@ -472,6 +558,13 @@ def validate_bundle_dir(path: Path) -> List[str]:
         if docs[name] is not _UNREAD:
             errors += _schema_errors(schema, name, docs[name], f"{name}.json")
     manifest = docs["manifest"]
+    version = manifest.get("bundle_schema_version") if isinstance(manifest, dict) else None
+    if version == BUNDLE_SCHEMA_VERSION_INCIDENTS or (path / INCIDENTS_FILE).exists():
+        doc = _read_json(path / INCIDENTS_FILE, errors)
+        if doc is not _UNREAD:
+            errors += _schema_errors(schema, "incidents", doc, INCIDENTS_FILE)
+            if version != BUNDLE_SCHEMA_VERSION_INCIDENTS and isinstance(manifest, dict):
+                errors.append(f"manifest.json: bundle_schema_version {version!r} with {INCIDENTS_FILE} present; a bundle with incidents says {BUNDLE_SCHEMA_VERSION_INCIDENTS}")
     if isinstance(manifest, dict) and manifest.get("bundle_schema_version") == 1:
         doc = _read_json(path / "tracks.json", errors)
         if doc is not _UNREAD:

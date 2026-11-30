@@ -193,6 +193,8 @@
     "b": "{{n}} o",
     "patrols_one": "{{count}} patrouille",
     "patrols_other": "{{count}} patrouilles",
+    "incidents_one": "{{count}} incident",
+    "incidents_other": "{{count}} incidents",
     "waypoints_one": "{{count}} waypoint",
     "waypoints_other": "{{count}} waypoints",
     "hoursMinutes": "{{h}} h {{m}} min",
@@ -276,7 +278,9 @@
       "preflight": "{{blocking}}, {{warnings}}",
       "preflightPatrols": "{{blocking}}, {{warnings}} · vérification de {{patrols}}",
       "toLoad": "{{patrols}} à charger",
-      "toLoadDone": "{{patrols}} à charger, déjà chargées : {{done}}"
+      "toLoadDone": "{{patrols}} à charger, déjà chargées : {{done}}",
+      "incidentsToLoad": "{{incidents}} à charger",
+      "incidentsToLoadDone": "{{incidents}} à charger, déjà chargés : {{done}}"
     }
   },
   "findings": {
@@ -453,6 +457,11 @@
         "title_one": "{{count}} patrouille n'a pas pu être importée",
         "title_other": "{{count}} patrouilles n'ont pas pu être importées",
         "fix": "Lisez chaque erreur ci-dessous. Si elle nomme une équipe, un sujet ou un type d'événement manquant, corrigez cela sur le site, puis appuyez sur Continuer. Seules ces patrouilles sont réessayées."
+      },
+      "incidents_failed": {
+        "title_one": "{{count}} incident n'a pas pu être importé",
+        "title_other": "{{count}} incidents n'ont pas pu être importés",
+        "fix": "Lisez chaque erreur ci-dessous. Si elle nomme un sujet ou un type d'événement manquant, corrigez cela sur le site, puis appuyez sur Continuer. Seuls ces incidents sont réessayés."
       }
     },
     "datamodel": {
@@ -478,6 +487,8 @@
     "title": "Progression",
     "of_one": "{{done}} sur {{count}} patrouille",
     "of_other": "{{done}} sur {{count}} patrouilles",
+    "incidentsOf_one": "{{done}} sur {{count}} incident",
+    "incidentsOf_other": "{{done}} sur {{count}} incidents",
     "failed": "{{n}} en échec",
     "alreadyThere": "{{n}} déjà présentes",
     "continued_one": "Reprise {{count}} fois au-delà de la limite de la tâche.",
@@ -490,9 +501,10 @@
     "backfilled": "{{count}} d'entre eux, issus d'un chargement antérieur, ont maintenant reçu leur auteur",
     "tracks": "Tracés : {{of}}",
     "events": "Événements : {{of}}",
+    "incidents": "Incidents : {{of}}",
     "rate": "{{rate}} par minute",
     "left": "il reste environ {{dur}}",
-    "leftPhase": "il reste environ {{dur}} dans cette phase, puis les tracés"
+    "leftPhase": "il reste environ {{dur}} dans cette phase, puis la suite"
   },
   "plan": {
     "title": "Plan",
@@ -524,7 +536,10 @@
     "patrolsLine": "{{total}} · {{events}} · {{points}}",
     "patrolsFrom": "{{total}} du {{first}} au {{last}} · {{events}} · {{points}}",
     "patrolsDone": "{{total}}, déjà importées : {{done}} · {{events}} · {{points}}",
-    "patrolsFromDone": "{{total}} du {{first}} au {{last}}, déjà importées : {{done}} · {{events}} · {{points}}"
+    "patrolsFromDone": "{{total}} du {{first}} au {{last}}, déjà importées : {{done}} · {{events}} · {{points}}",
+    "incidents": "Incidents",
+    "incidentsLine": "{{total}} · {{events}}",
+    "incidentsDone": "{{total}}, déjà importés : {{done}} · {{events}}"
   },
   "retry": {
     "note": "Actualisation impossible ; nouvel essai…"

@@ -193,6 +193,8 @@
     "b": "{{n}} B",
     "patrols_one": "{{count}} patrol",
     "patrols_other": "{{count}} patrols",
+    "incidents_one": "{{count}} incident",
+    "incidents_other": "{{count}} incidents",
     "waypoints_one": "{{count}} waypoint",
     "waypoints_other": "{{count}} waypoints",
     "hoursMinutes": "{{h}} h {{m}} min",
@@ -276,7 +278,9 @@
       "preflight": "{{blocking}}, {{warnings}}",
       "preflightPatrols": "{{blocking}}, {{warnings}} · {{patrols}} checked",
       "toLoad": "{{patrols}} to load",
-      "toLoadDone": "{{patrols}} to load, {{done}} already done"
+      "toLoadDone": "{{patrols}} to load, {{done}} already done",
+      "incidentsToLoad": "{{incidents}} to load",
+      "incidentsToLoadDone": "{{incidents}} to load, {{done}} already done"
     }
   },
   "findings": {
@@ -453,6 +457,11 @@
         "title_one": "{{count}} patrol failed to import",
         "title_other": "{{count}} patrols failed to import",
         "fix": "Read each error below. If it names a missing team, subject or event type, fix that on the site, then press Continue. Only these patrols are retried."
+      },
+      "incidents_failed": {
+        "title_one": "{{count}} incident failed to import",
+        "title_other": "{{count}} incidents failed to import",
+        "fix": "Read each error below. If it names a missing subject or event type, fix that on the site, then press Continue. Only these incidents are retried."
       }
     },
     "datamodel": {
@@ -478,6 +487,8 @@
     "title": "Progress",
     "of_one": "{{done}} of {{count}} patrol",
     "of_other": "{{done}} of {{count}} patrols",
+    "incidentsOf_one": "{{done}} of {{count}} incident",
+    "incidentsOf_other": "{{done}} of {{count}} incidents",
     "failed": "{{n}} failed",
     "alreadyThere": "{{n}} already there",
     "continued_one": "Continued {{count}} time past the job limit.",
@@ -490,9 +501,10 @@
     "backfilled": "{{count}} of them from an earlier load, given one now",
     "tracks": "Tracks: {{of}}",
     "events": "Events: {{of}}",
+    "incidents": "Incidents: {{of}}",
     "rate": "{{rate}} per minute",
     "left": "about {{dur}} left",
-    "leftPhase": "about {{dur}} left in this phase, then tracks"
+    "leftPhase": "about {{dur}} left in this phase, then the rest"
   },
   "plan": {
     "title": "Plan",
@@ -524,7 +536,10 @@
     "patrolsLine": "{{total}} · {{events}} · {{points}}",
     "patrolsFrom": "{{total}} from {{first}} to {{last}} · {{events}} · {{points}}",
     "patrolsDone": "{{total}}, {{done}} already imported · {{events}} · {{points}}",
-    "patrolsFromDone": "{{total}} from {{first}} to {{last}}, {{done}} already imported · {{events}} · {{points}}"
+    "patrolsFromDone": "{{total}} from {{first}} to {{last}}, {{done}} already imported · {{events}} · {{points}}",
+    "incidents": "Incidents",
+    "incidentsLine": "{{total}} · {{events}}",
+    "incidentsDone": "{{total}}, {{done}} already imported · {{events}}"
   },
   "retry": {
     "note": "Could not refresh; retrying…"

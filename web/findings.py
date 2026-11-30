@@ -89,7 +89,7 @@ FINDING_KEYS = frozenset(
     + [f"preflight.{c}" for c in _PREFLIGHT_COUNTED] + ["preflight.leg_span", "preflight.timezone"]
     + ["preflight.inactive_members.retired", "preflight.inactive_members.stranded"]
     + [f"preflight.event_types.{v}" for _, v in _EVENT_TYPE_VARIANTS]
-    + ["import.patrols_failed", "datamodel.site_token_rejected", "datamodel.shared_set_changes",
+    + ["import.patrols_failed", "import.incidents_failed", "datamodel.site_token_rejected", "datamodel.shared_set_changes",
        "datamodel.event_types_overwritten", "datamodel.event_types_missing_fields"])
 
 
@@ -229,6 +229,20 @@ def from_failed_patrols(failed: dict, ids: dict) -> list:
                     detail=detail, fix="Read each error; fix the site if it names a missing team, subject or event type, "
                     "then press Continue. Only these patrols are retried.", patrols=list(failed),
                     key="import.patrols_failed", params={"count": n})]
+
+
+def from_failed_incidents(failed: dict, ids: dict) -> list:
+    """Independent incidents the import could not write, as from_failed_patrols says patrols."""
+    if not failed:
+        return []
+    n = len(failed)
+    lines = [clip(f"{ids.get(u, u)}: {err}") for u, err in failed.items()]
+    if len(lines) > DETAIL_LINES:
+        lines = lines[:DETAIL_LINES] + [f"… and {len(lines) - DETAIL_LINES} more; see log.txt"]
+    return [finding("import", "incidents_failed", "blocking", f"{n} incident{'s' if n != 1 else ''} failed to import",
+                    detail="\n".join(lines), fix="Read each error; fix the site if it names a missing subject or event type, "
+                    "then press Continue. Only these incidents are retried.",
+                    key="import.incidents_failed", params={"count": n})]
 
 
 def token_rejected(detail: str) -> dict:

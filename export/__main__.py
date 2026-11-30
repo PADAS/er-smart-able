@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import List, Optional
 from zoneinfo import ZoneInfoNotFoundError
 
-from .bundle import validate_bundle_dir, write_bundle
+from .bundle import INCIDENT_SOURCE, validate_bundle_dir, write_bundle
 from .datamodel_json import build_datamodel_json
 from .datamodel_xml import build_configurable_model_xml, build_datamodel_xml, list_configurable_models
 from .smartdb import CA, SmartDb, safe_id
@@ -171,8 +171,9 @@ def _build_ca(db: SmartDb, ca: CA, a, attachments: Path, out: Path):
     n_patrols = db.rows(f"SELECT count(*) AS n FROM {db.t('patrol')} WHERE ca_uuid = ?", [ca.uuid])[0]["n"]
     summary = (f"  {ca.id}: data model ({len(dmj['categories'])} root categories, {len(dmj['attributes'])} attributes, "
                f"{len(dmj['configurable_models'])} configurable models)")
-    if not n_patrols:
-        return summary + "; no patrols, no bundle", warnings
+    n_incidents = db.rows(f"SELECT count(*) AS n FROM {db.t('waypoint')} WHERE ca_uuid = ? AND source = ?", [ca.uuid, INCIDENT_SOURCE])[0]["n"]
+    if not n_patrols and not n_incidents:
+        return summary + "; no patrols or incidents, no bundle", warnings
     try:
         zone, source = resolve_timezone(db, ca, a.site_data)
     except ZoneInfoNotFoundError as e:
@@ -183,7 +184,7 @@ def _build_ca(db: SmartDb, ca: CA, a, attachments: Path, out: Path):
                             {"kind": a.source_kind, "file": a.source_file})
     warnings += manifest["warnings"]
     c, tc = manifest["counts"], manifest["time_coverage"]
-    summary += (f"; bundle ({c['patrols']} patrols, {c['waypoints']} waypoints, {c['tracks']} tracks, timezone {zone}; "
+    summary += (f"; bundle ({c['patrols']} patrols, {c['waypoints']} waypoints, {c['incidents']} incidents, {c['tracks']} tracks, timezone {zone}; "
                 f"leg-day times from track {tc['track']}, start/end {tc['leg_day_times']}, waypoints {tc['waypoints']}, date only {tc['date_only']})")
     for e in validate_bundle_dir(out / "bundle"):
         warnings.append(f"bundle schema: {e}")

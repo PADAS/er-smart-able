@@ -161,3 +161,48 @@ test('the plan lists the event types that differ from SMART, under the load\'s c
   assert.match(updated, /get SMART&#39;s name and fields: 1</);
   assert.doesNotMatch(P.renderPlan({ event_types: { create: [], update: [] } }), /Differ from SMART/);   // a plan made before the list
 });
+
+// ---- independent incidents: a phase of their own while they are written, and counted beside the patrols after
+const imp = { import: { status: 'running', started_at: '2026-11-13T10:00:00+00:00' } };
+test('while incidents are written the bar and the line count incidents', () => {
+  const P2 = load(); P2.now = () => Date.parse('2026-11-13T10:10:00+00:00');
+  const l = { ...base, mode: 'run', status: 'running', held: true, stages: imp,
+    progress: { done: 500, failed: 2, patrols_total: 5, skipped: 0, incidents_total: 2507, phase: 'incidents', phase_total: 2507, phase_started_at: '2026-11-13T10:00:00+00:00', phase_skipped: 0 } };
+  const h = P2.renderLoadPage(l, true);
+  assert.match(h, /Incidents: 500 of 2,507 incidents, 2 failed/);
+  assert.match(h, /width:19\.9%/, 'of the incidents, not of the 5 patrols');
+  assert.match(h, /50\.0 per minute/); assert.match(h, /left in this phase, then the rest/, 'the tracks follow');
+  assert.doesNotMatch(h, /500 of 5 patrols/);
+});
+test('a finished load says its incidents beside its patrols', () => {
+  const l = { ...base, mode: 'run', status: 'done', progress: { done: 5, patrols_total: 5, failed: 0, skipped: 0, incidents_total: 2507, incidents_done: 2507, incidents_failed: 3 },
+    stages: { import: { status: 'done', started_at: '2026-11-13T10:00:00+00:00', finished_at: '2026-11-13T11:00:00+00:00', metrics: { imported: 5, failed: 0, skipped: 0, events_written: 2732 } } } };
+  const h = P.renderLoadPage(l, false);
+  assert.match(h, /5 of 5 patrols, 2,507 of 2,507 incidents, 3 failed/); assert.match(h, /width:100\.0%/);
+});
+test('an area of incidents alone still shows its progress', () => {
+  const done = { ...base, mode: 'run', status: 'done', progress: { done: 0, patrols_total: 0, failed: 0, skipped: 0, incidents_total: 40, incidents_done: 10, incidents_failed: 0 }, stages: { import: { status: 'done' } } };
+  const h = P.renderLoadPage(done, false);
+  assert.match(h, /Progress/); assert.match(h, /10 of 40 incidents/); assert.match(h, /width:25\.0%/); assert.doesNotMatch(h, /of 0 patrols/);
+  const P2 = load(); P2.now = () => Date.parse('2026-11-13T10:10:00+00:00');
+  const live = P2.renderLoadPage({ ...base, mode: 'run', status: 'running', held: true, stages: imp,
+    progress: { done: 10, failed: 0, patrols_total: 0, skipped: 0, incidents_total: 40, phase: 'incidents', phase_total: 40, phase_started_at: '2026-11-13T10:00:00+00:00' } }, true);
+  assert.match(live, /about .* left/); assert.doesNotMatch(live, /then the rest/, 'nothing follows: there are no patrols to have tracks');
+});
+test('a load with no incidents reads as it did', () => {
+  const h = P.renderLoadPage({ ...base, mode: 'run', status: 'done', progress: { done: 2, patrols_total: 2, failed: 0, skipped: 0 }, stages: { import: { status: 'done' } } }, false);
+  assert.match(h, /2 of 2 patrols/); assert.doesNotMatch(h, /incident/i);
+});
+
+// ---- a plan says the incidents the run would write, before anyone presses Run
+test('a plan shows its incidents, also where the window holds no patrol', () => {
+  const plan = { patrols: { total: 0, events: 0, track_points: 0, already_done: 0 }, roster: {}, incidents: { total: 2507, already_done: 0, events: 2635 } };
+  const h = P.renderPlan(plan);
+  assert.match(h, /<b>Incidents<\/b> 2,507 · 2,635 observations/);
+  assert.match(P.renderPlan({ ...plan, incidents: { total: 2507, already_done: 40, events: 2635 } }), /<b>Incidents<\/b> 2,507, 40 already imported · 2,635 observations/);
+  assert.doesNotMatch(P.renderPlan({ patrols: plan.patrols, roster: {} }), /Incidents/, 'an area with none reads as it did');
+  const row = l => P.renderLoadPage({ ...base, mode: 'plan', status: 'planned', plan, stages: { import: { status: 'done', metrics: l } } }, false);
+  assert.match(row({ planned: 0, already_done: 0, incidents_planned: 2507, incidents_already_done: 0 }), /0 patrols to load · 2,507 incidents to load/);
+  assert.match(row({ planned: 5, already_done: 0, incidents_planned: 2507, incidents_already_done: 40 }), /5 patrols to load · 2,507 incidents to load, 40 already done/);
+  assert.doesNotMatch(row({ planned: 5, already_done: 0 }), /incidents to load/);
+});

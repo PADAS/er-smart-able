@@ -215,7 +215,7 @@ def test_what_is_unpacked_of_the_filestore_is_what_the_decrypt_step_looks_for(tm
     """extract/decrypt_filestore.sh finds files by two -path patterns; a file it would find must be unpacked."""
     import re
     sh = (ROOT / "extract" / "decrypt_filestore.sh").read_text()
-    assert tuple(re.findall(r'-path "\*(/[^"]*?/)\*"', sh)) == job.FILESTORE_READ
+    assert tuple(re.findall(r'-path "\*(/[^"]*?/)\*"', sh)) == job.FILESTORE_READ + job.FILESTORE_STORED
     assert job.is_read("smartdb/seg0/patrol.dat") and job.is_read("a file named filestore") and job.is_read("x/filestore")
     assert not job.is_read("filestore/ca/patrolling/x.jpg") and not job.is_read("filestore/ca/intelligence2/other/x")
     assert job.is_read("data/filestore/ca/patrol/x") and job.is_read("filestore/patrol/x")
@@ -260,6 +260,84 @@ def test_a_file_that_is_not_a_zip_is_fetched_as_it_is_for_the_extraction_to_refu
     assert bak.fetched == ["x.bak"] and not hasattr(bak, "opened")
 
 
+# ---- incident attachments: read from the zip one at a time, decrypted and stored
+def encrypted(plain: bytes, ca: str, iv: bytes = b"0123456789abcdef") -> bytes:
+    """A file as SMART stores it: the IV, then AES-128-CBC under the conservation area's uuid."""
+    from cryptography.hazmat.primitives import padding
+    from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
+    p = padding.PKCS7(128).padder()
+    e = Cipher(algorithms.AES(bytes.fromhex(ca)), modes.CBC(iv)).encryptor()
+    return iv + e.update(p.update(plain) + p.finalize()) + e.finalize()
+
+
+def test_an_attachment_is_decrypted_as_the_script_decrypts_it(tmp_path):
+    """The job's own rule against extract/decrypt_filestore.sh, which uses openssl, on the same files."""
+    import subprocess
+    secret = b"a document, not an image" * 50
+    fs = tmp_path / "filestore" / CA / "incidents" / "w1"
+    fs.mkdir(parents=True)
+    (fs / "doc.bin").write_bytes(encrypted(secret, CA))
+    (fs / "photo.jpg").write_bytes(b"\xff\xd8\xff\xe0 already a jpeg")
+    (fs / "tiny").write_bytes(b"short")
+    subprocess.run(["bash", str(ROOT / "extract" / "decrypt_filestore.sh"), str(tmp_path / "filestore"), str(tmp_path / "out")], check=True, capture_output=True)
+    for name in ("doc.bin", "photo.jpg"):
+        assert job.decrypt_attachment((fs / name).read_bytes(), CA) == (tmp_path / "out" / CA / "incidents" / "w1" / name).read_bytes()
+    assert job.decrypt_attachment((fs / "doc.bin").read_bytes(), CA) == secret
+    assert job.decrypt_attachment(b"short", CA) is None and not (tmp_path / "out" / CA / "incidents" / "w1" / "tiny").exists()
+    assert job.decrypt_attachment(encrypted(secret, CA), "0" * 32) != secret, "another area's key does not open it"
+    assert job.decrypt_attachment(encrypted(secret, CA)[:-3], CA) is None and job.decrypt_attachment(encrypted(secret, CA), "not-a-uuid") is None
+
+
+def test_which_files_are_an_incidents(tmp_path):
+    assert job.incident_file(f"filestore/{CA}/incidents/w1/a.jpg") == (CA, "incidents/w1/a.jpg")
+    assert job.incident_file(f"data/filestore/{CA.upper()}/incidents/w1/sub/a.jpg") == (CA, "incidents/w1/sub/a.jpg")
+    assert job.incident_file(f"filestore/{CA}/patrol/p/a.jpg") is None and job.incident_file("smartdb/incidents/x") is None
+    assert job.incident_file(f"filestore/{CA}/incidents/../../x") is None and job.incident_file("filestore/notauuid/incidents/w/a") is None
+    # an export has no conservation area level: whose it is comes from conservationarea.dat
+    assert job.incident_file("ca/filestore/incidents/w1/a.jpg") is None
+    assert job.incident_file("ca/filestore/incidents/w1/a.jpg", CA) == (CA, "incidents/w1/a.jpg")
+    (tmp_path / "x").mkdir(); (tmp_path / "x" / "conservationarea.dat").write_text(CA + "\r\nline 2\r\nName\r\n")
+    assert job.export_ca_uuid(tmp_path) == CA and job.export_ca_uuid(tmp_path / "x" / "none") is None
+
+
+class SiteStore(ZipStore):
+    def __init__(self, path, **doc):
+        super().__init__(path, **doc); self.site = {}; self.opens = 0
+
+    def open_upload(self, id, name):
+        self.opens += 1
+        return open(self.path, "rb")
+
+    def put_site_file(self, id, rel, data):
+        self.site[rel] = data
+
+
+def test_incident_attachments_are_stored_in_the_clear_where_the_filestore_has_them(tmp_path):
+    layout = dict(BACKUP)
+    layout[f"filestore/{CA}/incidents/i1/big.jpeg"] = encrypted(b"\xff\xd8\xff the photo", CA)
+    layout[f"filestore/{CA}/incidents/i1/ct_photo_0.png"] = b"\x89PNG\r\n\x1a\n plain already"
+    layout[f"filestore/{CA}/incidents/i2/broken.bin"] = b"x" * 40   # not a whole number of blocks after the IV
+    store = SiteStore(backup_zip(tmp_path / "b.zip", layout))
+    said = []
+    counts = job.store_incident_files(store, "d1", "b.zip", say=lambda line, **_: said.append(line))
+    assert store.site == {f"attachments/{CA}/incidents/i1/big.jpeg": b"\xff\xd8\xff the photo",
+                          f"attachments/{CA}/incidents/i1/ct_photo_0.png": b"\x89PNG\r\n\x1a\n plain already"}
+    assert counts["stored"] == 2 and counts["failed"] == 1 and counts["bytes"] == len(b"\xff\xd8\xff the photo") + len(b"\x89PNG\r\n\x1a\n plain already")
+    assert any("FAILED to decrypt" in s and "broken.bin" in s for s in said) and "stored: 2" in said[-1]
+    # and they are the files the unpacking left: between the two, each is handled once
+    with open(tmp_path / "b.zip", "rb") as f:
+        job.unpack_read(f, tmp_path / "out")
+    assert not (tmp_path / "out" / "filestore" / CA / "incidents").exists()
+
+
+def test_a_backup_with_no_incident_files_stores_none(tmp_path):
+    layout = {k: v for k, v in BACKUP.items() if "/incidents/" not in k}
+    store = SiteStore(backup_zip(tmp_path / "b.zip", layout))
+    assert job.store_incident_files(store, "d1", "b.zip", say=lambda *a, **k: None) == {"stored": 0, "failed": 0, "bytes": 0}
+    notzip = tmp_path / "x.zip"; notzip.write_bytes(b"junk")
+    assert job.store_incident_files(SiteStore(notzip), "d1", "x.zip") == {}
+
+
 # ---- review of PR 59
 def test_an_export_whose_filestore_has_nothing_to_unpack_is_still_extracted(tmp_path):
     """Its filestore folder is then not there at all, and ./smart-able must take that as no attachments."""
@@ -279,3 +357,31 @@ def test_an_export_whose_filestore_has_nothing_to_unpack_is_still_extracted(tmp_
         if sh and Path(sh).exists():
             r = subprocess.run([sh, "-c", body, "x", str(tmp_path / "out" / "ca")], capture_output=True, text=True)
             assert r.returncode == 0 and r.stdout.strip() == "filestore: none", (sh, r.stderr)
+
+
+# ---- review of PR 60
+def test_an_encrypted_file_whose_iv_begins_as_an_image_does_is_still_decrypted(tmp_path):
+    """The first bytes of an encrypted file are its IV. Two of them told plaintext before, which about
+    one encrypted file in 16,000 meets: it was stored as it was, unreadable, and counted as stored."""
+    import subprocess
+    photo, doc = b"\xff\xd8\xff\xe0 a real photograph" * 20, b"%PDF-1.7 a claim form" * 20
+    fs = tmp_path / "filestore" / CA / "incidents" / "w1"
+    fs.mkdir(parents=True)
+    cases = {}
+    for n, iv_head in enumerate((b"\xff\xd8", b"\x89\x50", b"\x25\x50", b"\x47\x49", b"\xff\xd8\xff")):   # the two-byte tests, and a whole JPEG start
+        iv = iv_head + bytes(range(16 - len(iv_head)))
+        for kind, plain in (("photo", photo), ("doc", doc)):
+            name = f"{kind}{n}.bin"
+            (fs / name).write_bytes(encrypted(plain, CA, iv))
+            cases[name] = plain
+    for name, plain in cases.items():
+        assert job.decrypt_attachment((fs / name).read_bytes(), CA) == plain, name
+    # the script too, for the patrol and Profiles attachments it decrypts: all but the IV that is a whole JPEG start
+    subprocess.run(["bash", str(ROOT / "extract" / "decrypt_filestore.sh"), str(tmp_path / "filestore"), str(tmp_path / "out")], check=True, capture_output=True)
+    for name, plain in cases.items():
+        if not name.endswith("4.bin"):
+            assert (tmp_path / "out" / CA / "incidents" / "w1" / name).read_bytes() == plain, name
+    # and a file that is what it begins as stays as it is
+    for plain in (photo, doc, b"\x89PNG\r\n\x1a\n" + b"x" * 40, b"GIF89a" + b"y" * 58):
+        assert job.decrypt_attachment(plain, CA) == plain
+    assert job.decrypt_attachment(b"\xff\xd8 two bytes are not enough" + b"z" * 13, CA) is None, "not an image, and not a whole number of blocks"
