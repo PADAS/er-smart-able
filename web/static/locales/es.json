@@ -209,7 +209,25 @@
     "observations_one": "{{count}} observación",
     "observations_other": "{{count}} observaciones",
     "trackPoints_one": "{{count}} punto de trayecto",
-    "trackPoints_other": "{{count}} puntos de trayecto"
+    "trackPoints_other": "{{count}} puntos de trayecto",
+    "attachments_one": "{{count}} archivo adjunto",
+    "attachments_other": "{{count}} archivos adjuntos",
+    "files": {
+      "image_one": "{{count}} imagen",
+      "image_other": "{{count}} imágenes",
+      "pdf_one": "{{count}} PDF",
+      "pdf_other": "{{count}} PDF",
+      "word_one": "{{count}} documento de Word",
+      "word_other": "{{count}} documentos de Word",
+      "sheet_one": "{{count}} hoja de cálculo",
+      "sheet_other": "{{count}} hojas de cálculo",
+      "audio_one": "{{count}} archivo de audio",
+      "audio_other": "{{count}} archivos de audio",
+      "video_one": "{{count}} video",
+      "video_other": "{{count}} videos",
+      "other_one": "{{count}} otro",
+      "other_other": "{{count}} otros"
+    }
   },
   "load": {
     "name": "{{area}} → {{site}}",

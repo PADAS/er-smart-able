@@ -210,7 +210,13 @@ def _fake_export(root: Path, ca="ALPHA"):
         "conservation_area": {"id": "050500", "name": "Albay", "uuid": "0c7cbb41-1a60-485d-8513-8255206466a4"},
         "timezone": {"name": "Asia/Manila", "source": "inferred"}, "default_language": "en",
         "languages": [{"code": "en", "default": True}],
-        "counts": {"patrols": 3, "waypoints": 40, "observations": 55, "incidents": 7, "incident_observations": 9}}))
+        "counts": {"patrols": 3, "waypoints": 40, "observations": 55, "incidents": 7, "incident_observations": 9,
+                   "attachments": 3, "incident_attachments": 5}}))
+    f = lambda *names: [{"filename": n} for n in names]
+    (ca_dir / "bundle" / "patrols.json").write_text(json.dumps({"patrols": [{"legs": [{"waypoints": [
+        {"attachments": f("a.JPG", "b.png"), "observation_groups": [{"observations": [{"attachments": f("voice.wav")}, {}]}]}]}]}]}))
+    (ca_dir / "bundle" / "incidents.json").write_text(json.dumps({"incidents": [
+        {"attachments": f("claim.pdf", "form.docx", "noending", "odd.xyz"), "observation_groups": [{"observations": [{"attachments": f("ct_photo_0.jpeg")}]}]}]}))
     (ca_dir / "datamodel.json").write_text(json.dumps({"configurable_models": [{"uuid": "abc", "label": "Mobile"}]}))
     (ca_dir / "datamodel.xml").write_text("<DataModel/>")
     (root / ".export-staging").mkdir()
@@ -223,7 +229,10 @@ def test_describe_export_reads_each_bundle_manifest(tmp_path):
     out = job.describe_export(_fake_export(tmp_path / "export"))
     assert out == [{"ca_id": "050500", "dir": "ALPHA", "name": "Albay", "languages": ["en"], "default_language": "en",
                     "configurable_models": [{"uuid": "abc", "label": "Mobile"}], "patrols": 3, "waypoints": 40, "incidents": 7,
-                    "observations": 64, "timezone": "Asia/Manila"}]   # the patrols' observations and the incidents' together
+                    "observations": 64,   # the patrols' observations and the incidents' together
+                    # the files of both, by kind: of a waypoint, an incident and their observations
+                    "attachments": 8, "attachment_kinds": {"image": 3, "audio": 1, "pdf": 1, "word": 1, "other": 2},
+                    "timezone": "Asia/Manila"}]
 
 
 def test_put_export_publishes_every_ca_and_not_the_staging_dir(client, tmp_path):

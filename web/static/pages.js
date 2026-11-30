@@ -238,10 +238,15 @@ function browseLink(d) {
 }
 
 // what an area holds, for the Overview: each count the extraction recorded (one made before a count was
-// recorded has no such field, and says nothing of it)
+// recorded has no such field, and says nothing of it), and under them its attachments by kind of file
+var FILE_KINDS = { image: 'units.files.image', pdf: 'units.files.pdf', word: 'units.files.word', sheet: 'units.files.sheet', audio: 'units.files.audio', video: 'units.files.video', other: 'units.files.other' };
 function areaContents(e) {
-  return [['patrols', 'units.patrols'], ['waypoints', 'units.waypoints'], ['incidents', 'units.incidents'], ['observations', 'units.observations']]
+  var line = [['patrols', 'units.patrols'], ['waypoints', 'units.waypoints'], ['incidents', 'units.incidents'], ['observations', 'units.observations']]
     .filter(c => e[c[0]] != null).map(c => tn(c[1], Number(e[c[0]]))).join(' · ');
+  if (e.attachments == null) return line;
+  var kinds = e.attachment_kinds || {};
+  var by = Object.keys(FILE_KINDS).filter(k => kinds[k]).sort((a, b) => kinds[b] - kinds[a]).map(k => tn(FILE_KINDS[k], Number(kinds[k])));
+  return line + '<div>' + tn('units.attachments', Number(e.attachments)) + (by.length ? ': ' + by.join(', ') : '') + '</div>';
 }
 
 function renderOverview(d) {

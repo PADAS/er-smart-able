@@ -237,11 +237,13 @@ test('the loads list counts incidents for a load of an area that has no patrols'
 
 test('the Overview says what each area holds: patrols, waypoints, incidents and observations', () => {
   const own = { id: 'd1', name: 'Namibia', status: 'ready', access: 'owner', cas: [], log_tail: '',
-    export: [{ dir: 'HWC-NAM', ca_id: 'HWC-NAM', name: 'HWC Namibia', patrols: 0, waypoints: 0, incidents: 2507, observations: 2635 },
-             { dir: 'SMART', ca_id: 'SMART', name: 'Example', patrols: 5, waypoints: 232, incidents: 0, observations: 1 },
+    export: [{ dir: 'HWC-NAM', ca_id: 'HWC-NAM', name: 'HWC Namibia', patrols: 0, waypoints: 0, incidents: 2507, observations: 2635,
+               attachments: 19192, attachment_kinds: { pdf: 815, image: 18298, audio: 65, word: 9, other: 5 } },
+             { dir: 'SMART', ca_id: 'SMART', name: 'Example', patrols: 5, waypoints: 232, incidents: 0, observations: 1, attachments: 0, attachment_kinds: {} },
              { dir: 'OLD', ca_id: 'OLD', name: 'Extracted earlier', patrols: 12 }] };
   const h = P.renderOverview(own);
   assert.match(h, /0 patrols · 0 waypoints · 2,507 incidents · 2,635 observations/);
-  assert.match(h, /5 patrols · 232 waypoints · 0 incidents · 1 observation</);
+  assert.match(h, /19,192 attachments: 18,298 images, 815 PDFs, 65 audio files, 9 Word documents, 5 other</, 'the most first');
+  assert.match(h, /5 patrols · 232 waypoints · 0 incidents · 1 observation<div>0 attachments<\/div>/);
   assert.match(h, /12 patrols<\/td>/, 'an area extracted before the counts were recorded says only its patrols');
 });
