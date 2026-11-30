@@ -155,16 +155,17 @@ def decrypt_attachment(data: bytes, ca_uuid: str):
 def incident_file(member: str, export_ca: str | None = None):
     """(conservation area uuid, path under its folder) for an incident's file in a backup's filestore,
     or None for any other file. A backup has filestore/<ca uuid>/incidents/<waypoint>/<file>; a
-    Conservation Area export leaves the <ca uuid> level out, and export_ca is then whose it is."""
+    Conservation Area export leaves the <ca uuid> level out, and export_ca is then whose it is.
+    A file straight under incidents/ is no incident's: SMART keeps its report template there, in the clear."""
     parts = member.split("/")
     if "filestore" not in parts[:-1]:
         return None
     rest = parts[parts.index("filestore") + 1:]
     if any(p in ("", ".", "..") for p in rest):
         return None
-    if len(rest) >= 3 and rest[1] == "incidents":
+    if len(rest) >= 4 and rest[1] == "incidents":
         ca, rel = rest[0].lower(), rest[1:]
-    elif len(rest) >= 2 and rest[0] == "incidents" and export_ca:
+    elif len(rest) >= 3 and rest[0] == "incidents" and export_ca:
         ca, rel = export_ca.lower(), rest
     else:
         return None

@@ -1474,6 +1474,10 @@ function rMap(v) {
   });
 }
 
+// An independent incident is a waypoint recorded outside any patrol: w.inc is its SMART id ('' when it has
+// none), and is absent from every other waypoint and from data extracted before incidents were told apart.
+function isIncident(w) { return !!w && w.inc != null; }
+
 // from: { patrol: uuid } when opened from a patrol's waypoint list
 function wpDrawer(w, from) {
   if (!w) return closeDrawer();
@@ -1482,7 +1486,7 @@ function wpDrawer(w, from) {
     const p = D.patrolBy.get(from.patrol);
     backButton(d, 'Back to patrol ' + esc(p ? p.id : ''), { k: 'patrol', id: from.patrol, from: from.patrolFrom });
   }
-  d.insertAdjacentHTML('beforeend', '<h3>Waypoint</h3><div class="kv">' +
+  d.insertAdjacentHTML('beforeend', '<h3>' + (isIncident(w) ? 'Incident' + (w.inc ? ' <span class="mono">' + esc(w.inc) + '</span>' : '') : 'Waypoint') + '</h3><div class="kv">' +
     '<div>Time</div><div class="mono">' + w.t + '</div>' +
     '<div>Position</div><div class="mono num">' + w.y.toFixed(6) + ', ' + w.x.toFixed(6) + '</div>' +
     '<div>CA</div><div>' + esc((D.caById.get(w.ca) || {}).n || w.ca) + '</div></div>');
@@ -1518,7 +1522,7 @@ function obsDrawer(o, from) {
   const w = D.wpBy.get(o.w);
   if (from && from.wp) {
     const fw = D.wpBy.get(from.wp);
-    backButton(d, 'Back to waypoint ' + esc(fw ? fw.t : ''), { k: 'wp', id: from.wp, from: from.wpFrom });
+    backButton(d, (isIncident(fw) ? 'Back to incident ' : 'Back to waypoint ') + esc(fw ? fw.t : ''), { k: 'wp', id: from.wp, from: from.wpFrom });
   }
   const c = D.catBy.get(o.c);
   const root = ROOT_META[rootOf(o.c)] || {};
@@ -1533,7 +1537,7 @@ function obsDrawer(o, from) {
     ['Time', w ? '<span class="mono">' + esc(w.t) + '</span>' : '—'],
     ['Position', w ? '<span class="mono num">' + w.y.toFixed(6) + ', ' + w.x.toFixed(6) + '</span>' : '—'],
     ['CA', w ? esc((D.caById.get(w.ca) || {}).n || w.ca) : '—'],
-    ['Patrol', p ? '<span class="mono">' + esc(p.id) + '</span>' : '—'],
+    isIncident(w) ? ['Incident', w.inc ? '<span class="mono">' + esc(w.inc) + '</span>' : '—'] : ['Patrol', p ? '<span class="mono">' + esc(p.id) + '</span>' : '—'],
     ['Category key', c ? '<span class="mono">' + esc(c.k) + '</span>' : '—'],
   ];
   d.insertAdjacentHTML('beforeend', '<div class="kv">' +
@@ -1548,7 +1552,7 @@ function obsDrawer(o, from) {
     miniMap(d, [w], [], '220px');
   }
   const ph = w ? photoStrip(D.attBy.wp.get(w.u)) : null;
-  if (ph) { d.insertAdjacentHTML('beforeend', '<h2>Waypoint photos</h2>'); d.appendChild(ph); }
+  if (ph) { d.insertAdjacentHTML('beforeend', '<h2>' + (isIncident(w) ? 'Incident photos' : 'Waypoint photos') + '</h2>'); d.appendChild(ph); }
 }
 
 /* ------- basemap tiles (Web Mercator) ------- */
@@ -2387,7 +2391,7 @@ i_entity ─┬─ i_entity_type (name = value of the type's id_attribute)
           └─ i_entity_attachment / i_entity_location
 </pre></div></div>
 <div class="panel" style="margin-top:14px"><h2>Reading notes</h2><ul class="schema-notes">
-<li><b>Waypoint</b> is the universal location/time record (<code>waypoint.x/y</code> = lon/lat WGS84, <code>datetime</code> local, no timezone). Its <code>source</code> says which tool recorded it (<code>PATROL</code>, <code>INDINC</code> for independent incidents, <code>SMARTCOLLECT</code>, <code>ASSET</code>, <code>SURVEY</code>); this browser shows patrol waypoints.</li>
+<li><b>Waypoint</b> is the universal location/time record (<code>waypoint.x/y</code> = lon/lat WGS84, <code>datetime</code> local, no timezone). Its <code>source</code> says which tool recorded it (<code>PATROL</code>, <code>INDINC</code> for independent incidents, <code>SMARTCOLLECT</code>, <code>ASSET</code>, <code>SURVEY</code>); this browser shows every waypoint, and calls one an <b>incident</b> when it is an independent incident, recorded outside any patrol.</li>
 <li><b>Patrol → leg → leg-day → waypoint</b>: a patrol has legs (team + transport + mandate), legs have days, and <code>patrol_waypoint</code> ties each waypoint to a leg-day. Tracks (<code>track.geometry</code>, JTS WKB) hang off the leg-day and have no per-point timestamps.</li>
 <li><b>Observations are EAV</b>: <code>wp_observation</code> points at a <code>dm_category</code> (hierarchical <code>hkey</code> like <code>threats.cuttingoftrees.</code>); values live in <code>wp_observation_attributes</code> as number / string / list-item / tree-node / geometry, defined by <code>dm_attribute</code>.</li>
 <li><b>Names are i18n</b>: every label on this page comes from <code>i18n_label (language_uuid, element_uuid, value)</code> joined on the row's UUID, using each CA's default language.</li>
