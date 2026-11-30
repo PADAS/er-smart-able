@@ -376,3 +376,21 @@ storage for as long as the dataset exists.
 
 A re-extraction stores them all again: publishing the site clears what
 was there.
+
+The files are personal records, not only photos: human-wildlife conflict
+claims, with documents named for the claimant and cases of injury and
+death. In SMART they are encrypted; here they are stored in the clear.
+Accepted (Chris Doehring, 2026-11-30) on two conditions, both checked
+against the live bucket that day:
+
+- the bucket is private: `public_access_prevention = "enforced"` and
+  `uniform_bucket_level_access = true` (`web/infra/main.tf`);
+- objects are encrypted at rest with Google Cloud Storage's standard
+  encryption: the bucket has no key of its own set, so Google's is used.
+
+Who can read them: the app's runtime service account, anyone with a
+role on the project that reads storage (its owners, editors and
+viewers), and, through the app, the dataset's owner and whoever it is
+shared with. Unlike the uploaded zip they have no expiry: they go when
+the dataset is deleted, and a deleted object can be restored for 7 days
+(the bucket's soft-delete window).
