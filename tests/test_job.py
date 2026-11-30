@@ -37,6 +37,15 @@ class FakeStore:
     def put_export(self, id, export_dir):
         pass
 
+    def list_site_files(self, id, under):   # no incident file stored
+        return set()
+
+    def fetch_site_file(self, id, rel, dest):
+        return None
+
+    def delete_site_file(self, id, rel):
+        pass
+
 
 class FakeProc:
     def __init__(self, lines, rc=0, raise_after=None):
@@ -307,14 +316,29 @@ def test_which_files_are_an_incidents(tmp_path):
 
 class SiteStore(ZipStore):
     def __init__(self, path, **doc):
-        super().__init__(path, **doc); self.site = {}; self.opens = 0
+        super().__init__(path, **doc); self.site = {}; self.opens = 0; self.puts = []
 
     def open_upload(self, id, name):
         self.opens += 1
         return open(self.path, "rb")
 
     def put_site_file(self, id, rel, data):
-        self.site[rel] = data
+        self.site[rel] = data; self.puts.append(rel)
+
+    def list_site_files(self, id, under):
+        return {rel for rel in self.site if rel.startswith(under + "/")}
+
+    def delete_site_file(self, id, rel):
+        self.site.pop(rel, None)
+
+    def fetch_site_file(self, id, rel, dest):
+        if rel not in self.site:
+            return None
+        dest.write_bytes(self.site[rel])
+        return dest
+
+    def files(self):   # what is stored, the job's own list of it apart
+        return {rel: data for rel, data in self.site.items() if rel != job.INCIDENT_FILES_INDEX}
 
 
 def test_incident_attachments_are_stored_in_the_clear_where_the_filestore_has_them(tmp_path):
@@ -326,7 +350,7 @@ def test_incident_attachments_are_stored_in_the_clear_where_the_filestore_has_th
     store = SiteStore(backup_zip(tmp_path / "b.zip", layout))
     said = []
     counts = job.store_incident_files(store, "d1", "b.zip", say=lambda line, **_: said.append(line))
-    assert store.site == {f"attachments/{CA}/incidents/i1/big.jpeg": b"\xff\xd8\xff the photo",
+    assert store.files() == {f"attachments/{CA}/incidents/i1/big.jpeg": b"\xff\xd8\xff the photo",
                           f"attachments/{CA}/incidents/i1/ct_photo_0.png": b"\x89PNG\r\n\x1a\n plain already"}
     assert counts["stored"] == 2 and counts["failed"] == 1 and counts["bytes"] == len(b"\xff\xd8\xff the photo") + len(b"\x89PNG\r\n\x1a\n plain already")
     assert any("FAILED to decrypt" in s and "broken.bin" in s for s in said) and "stored: 2" in said[-1]
@@ -339,9 +363,85 @@ def test_incident_attachments_are_stored_in_the_clear_where_the_filestore_has_th
 def test_a_backup_with_no_incident_files_stores_none(tmp_path):
     layout = {k: v for k, v in BACKUP.items() if "/incidents/" not in k}
     store = SiteStore(backup_zip(tmp_path / "b.zip", layout))
-    assert job.store_incident_files(store, "d1", "b.zip", say=lambda *a, **k: None) == {"stored": 0, "failed": 0, "bytes": 0}
+    assert job.store_incident_files(store, "d1", "b.zip", say=lambda *a, **k: None) == {"stored": 0, "failed": 0, "bytes": 0, "kept": 0, "removed": 0}
+    assert store.site == {}, "and no list of them either"
     notzip = tmp_path / "x.zip"; notzip.write_bytes(b"junk")
     assert job.store_incident_files(SiteStore(notzip), "d1", "x.zip") == {}
+
+
+# ---- a re-extraction keeps the incident files it already stored
+PHOTO, FORM = f"attachments/{CA}/incidents/i1/big.jpeg", f"attachments/{CA}/incidents/i2/form.pdf"
+
+
+def _incident_backup(tmp_path, name="b.zip", **files):
+    layout = {k: v for k, v in BACKUP.items() if "/incidents/" not in k}
+    layout.update({f"filestore/{CA}/incidents/{rel}": data for rel, data in files.items()})
+    return backup_zip(tmp_path / name, layout)
+
+
+def _quiet(*a, **k):
+    pass
+
+
+def test_a_second_extraction_of_the_same_backup_stores_no_incident_file_again(tmp_path):
+    files = {"i1/big.jpeg": encrypted(b"\xff\xd8\xff the photo", CA), "i2/form.pdf": encrypted(b"%PDF-1.4 the form", CA)}
+    store = SiteStore(_incident_backup(tmp_path, **files))
+    assert job.store_incident_files(store, "d1", "b.zip", say=_quiet)["stored"] == 2
+    store.puts.clear(); said = []
+    counts = job.store_incident_files(store, "d1", "b.zip", say=lambda line, **_: said.append(line))
+    assert (counts["stored"], counts["kept"], counts["removed"], counts["failed"]) == (0, 2, 0, 0)
+    assert [rel for rel in store.puts if rel != job.INCIDENT_FILES_INDEX] == [] and "kept: 2" in said[-1]
+    assert store.files() == {PHOTO: b"\xff\xd8\xff the photo", FORM: b"%PDF-1.4 the form"}
+
+
+def test_another_backup_replaces_the_files_that_differ_and_removes_the_ones_it_lacks(tmp_path):
+    photo = encrypted(b"\xff\xd8\xff the photo", CA)
+    store = SiteStore(_incident_backup(tmp_path, **{"i1/big.jpeg": photo, "i2/form.pdf": encrypted(b"%PDF-1.4 the form", CA), "i3/gone.png": b"\x89PNG\r\n\x1a\n gone"}))
+    job.store_incident_files(store, "d1", "b.zip", say=_quiet)
+    # uploaded again: the photo as it was, the form changed, one incident's file gone, one new
+    store.path = _incident_backup(tmp_path, "c.zip", **{"i1/big.jpeg": photo, "i2/form.pdf": encrypted(b"%PDF-1.4 the form, signed", CA), "i4/new.png": b"\x89PNG\r\n\x1a\n new"})
+    store.puts.clear()
+    counts = job.store_incident_files(store, "d1", "c.zip", say=_quiet)
+    assert (counts["stored"], counts["kept"], counts["removed"]) == (2, 1, 1)
+    assert sorted(rel for rel in store.puts if rel != job.INCIDENT_FILES_INDEX) == [FORM, f"attachments/{CA}/incidents/i4/new.png"]
+    assert store.files() == {PHOTO: b"\xff\xd8\xff the photo", FORM: b"%PDF-1.4 the form, signed", f"attachments/{CA}/incidents/i4/new.png": b"\x89PNG\r\n\x1a\n new"}
+    # and a backup with no incident files at all leaves none stored
+    store.path = _incident_backup(tmp_path, "d.zip")
+    assert job.store_incident_files(store, "d1", "d.zip", say=_quiet)["removed"] == 3 and store.files() == {}
+
+
+def test_a_stored_file_the_list_does_not_vouch_for_is_stored_again(tmp_path):
+    files = {"i1/big.jpeg": encrypted(b"\xff\xd8\xff the photo", CA)}
+    store = SiteStore(_incident_backup(tmp_path, **files))
+    job.store_incident_files(store, "d1", "b.zip", say=_quiet)
+    for spoil in (lambda: store.site.pop(job.INCIDENT_FILES_INDEX),                      # stored before the list was kept
+                  lambda: store.site.__setitem__(job.INCIDENT_FILES_INDEX, b"not json"),
+                  lambda: store.site.__setitem__(job.INCIDENT_FILES_INDEX, json.dumps({"rule": job.INCIDENT_FILES_RULE + 1, "files": json.loads(store.site[job.INCIDENT_FILES_INDEX])["files"]}).encode())):
+        spoil(); store.site[PHOTO] = b"something else"
+        assert job.store_incident_files(store, "d1", "b.zip", say=_quiet)["stored"] == 1 and store.site[PHOTO] == b"\xff\xd8\xff the photo"
+    # a file that was stored and is gone from storage is stored again too
+    del store.site[PHOTO]
+    assert job.store_incident_files(store, "d1", "b.zip", say=_quiet)["stored"] == 1
+
+
+def test_a_job_that_dies_part_way_leaves_a_list_of_only_what_it_finished(tmp_path, monkeypatch):
+    """The list is cut down to the kept files before any is written over, so a file half replaced is not vouched for."""
+    photo = encrypted(b"\xff\xd8\xff the photo", CA)
+    store = SiteStore(_incident_backup(tmp_path, **{"i1/big.jpeg": photo, "i2/form.pdf": encrypted(b"%PDF-1.4 the form", CA)}))
+    job.store_incident_files(store, "d1", "b.zip", say=_quiet)
+    store.path = _incident_backup(tmp_path, "c.zip", **{"i1/big.jpeg": photo, "i2/form.pdf": encrypted(b"%PDF-1.4 the form, signed", CA)})
+    real = store.put_site_file
+
+    def dies(id, rel, data):
+        if rel == FORM:
+            store.site[rel] = b"half"; raise RuntimeError("the job was killed")
+        real(id, rel, data)
+    monkeypatch.setattr(store, "put_site_file", dies)
+    with pytest.raises(RuntimeError):
+        job.store_incident_files(store, "d1", "c.zip", say=_quiet)
+    assert list(json.loads(store.site[job.INCIDENT_FILES_INDEX])["files"]) == [PHOTO]
+    monkeypatch.undo()
+    assert job.store_incident_files(store, "d1", "c.zip", say=_quiet)["stored"] == 1 and store.site[FORM] == b"%PDF-1.4 the form, signed"
 
 
 # ---- review of PR 59
