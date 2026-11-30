@@ -452,6 +452,10 @@ class LocalStore:
     def fetch_upload(self, id: str, filename: str, dest_dir: Path) -> Path:
         return self._p(id) / "upload" / Path(filename).name  # already local
 
+    def open_upload(self, id: str, filename: str):
+        """The uploaded backup as a file that can be read from any position, without a copy of it."""
+        return open(self.upload_path(id, filename), "rb")
+
     def put_site(self, id: str, site_dir: Path):
         dest = self._p(id) / "site"
         if dest.exists():
@@ -846,6 +850,12 @@ class GcpStore:
         dest.parent.mkdir(parents=True, exist_ok=True)
         self.bucket.blob(f"datasets/{id}/upload/{Path(filename).name}").download_to_filename(str(dest))
         return dest
+
+    def open_upload(self, id: str, filename: str):
+        """The uploaded backup as a file that can be read from any position, without a copy of it: each
+        read fetches that range from storage. In pieces of 4 MiB, so reading one small file out of a
+        large zip does not fetch far past it."""
+        return self.bucket.blob(f"datasets/{id}/upload/{Path(filename).name}").open("rb", chunk_size=4 * 1024 * 1024)
 
     def put_site(self, id: str, site_dir: Path):
         from concurrent.futures import ThreadPoolExecutor

@@ -295,3 +295,28 @@ lookup per dataset per reader is kept to the page where someone waits.
 
 `roles/run.developer`, which the runtime account has to start the job,
 also reads executions. No change to the infrastructure.
+
+## 2026-11-30: The extraction job unpacks from storage only what it reads
+
+The job copied the uploaded zip to its disk and unzipped all of it. Its
+disk is its memory (16 GB), so a 19.9 GB backup killed it in the copy.
+That backup held 0.1 GB of database and 19.8 GB of incident photos,
+which the extraction never reads: `extract/decrypt_filestore.sh` looks
+only in `patrol/` and `intelligence2/attachments/` of the filestore.
+
+The job now opens the zip where it is stored and unpacks, by ranged
+reads, the files the extraction reads: everything outside the
+filestore, and those two places inside it (`job.is_read`; a test keeps
+it the same as the script's patterns). `./smart-able` is then run on
+the folder, named as the upload was, so the export's manifest names
+the file the user chose and not its storage name. The log says how
+many files, and how much, were left. For that backup: 1,007 files and
+97 MB unpacked, in 4 seconds.
+
+Considered and not built: running the job where it has a real disk
+(Cloud Batch, a VM). Nothing uploaded so far needs it once the unread
+files are left out. A backup whose database and patrol attachments
+together exceed the job's memory would.
+
+Not migrated, and now said in the log: incident attachments, reports
+and maps in the filestore.
