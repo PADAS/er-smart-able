@@ -320,3 +320,28 @@ together exceed the job's memory would.
 
 Not migrated, and now said in the log: incident attachments, reports
 and maps in the filestore.
+
+## 2026-11-30: Independent incidents are written into the bundle
+
+SMART records an incident outside any patrol as a waypoint with source
+`INDINC` and no `patrol_waypoint` row. The bundle carried only patrols,
+so a conservation area that records incidents, and no patrols, had no
+bundle at all (HWC Namibia: 5 patrols, 2,507 incidents).
+
+A bundle with incidents has `incidents.json`: each incident written as a
+patrol's waypoint is, by the same function, without the leg day, and
+with its incident type (SMART 8.1) and configurable model. Such a
+bundle says `bundle_schema_version` 3, so that an importer that knows
+only patrols refuses it and does not load the patrols and leave the
+incidents out without a word. A bundle with no incidents is version 2,
+as before, and has no such file.
+
+An observation now carries `attachments` too. SMART Mobile stores an
+incident's photos against the observation (`observation_attachment`),
+not the waypoint (`wp_attachments`), and the export read only the
+second. The files are in the waypoint's folder either way:
+`filestore/<ca>/incidents/<waypoint uuid>/` for an incident.
+
+Not done yet: the incident files themselves. The extraction job leaves
+`incidents/` out of what it unpacks (the note above), the browser does
+not show incidents, and the importer does not read `incidents.json`.

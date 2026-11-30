@@ -170,7 +170,8 @@ def test_write_bundle(smart_parquet, tmp_path):
     assert m["source"] == {"kind": "backup", "file": "x.zip", "smart_version": "7.5.4"}
     assert m["timezone"] == {"name": "Asia/Manila", "source": "inferred"}
     assert m["default_language"] == "en" and m["languages"][1] == {"code": "fr", "default": False, "labels": 3, "missing": 24}
-    assert m["counts"] == {"patrols": 2, "legs": 2, "leg_days": 2, "waypoints": 1, "observations": 2, "tracks": 1, "track_points": 2, "employees": 2, "attachments": 1}
+    assert m["counts"] == {"patrols": 2, "legs": 2, "leg_days": 2, "waypoints": 1, "observations": 2, "tracks": 1, "track_points": 2, "employees": 2, "attachments": 1,
+                           "incidents": 0, "incident_observations": 0, "incident_attachments": 0}
     # best available time source per leg day: DAY_1 has a timed track, DAY_2 only its start/end times
     assert m["time_coverage"] == {"leg_days": 2, "track": 1, "leg_day_times": 1, "waypoints": 0, "date_only": 0}
     assert m["generator"]["name"] == "smart-able"
@@ -346,3 +347,90 @@ def test_a_smart_8_1_configurable_model_is_written_without_the_attribute_it_no_l
     assert "useSingleGpsPoint" not in without
     import re
     assert re.sub(r' useSingleGpsPoint="[a-z]+"', "", with_it) == without
+
+
+# ---- independent incidents: waypoints recorded on their own, outside any patrol
+INC, INC_GROUP, INC_OBS, INC_TYPE = "e" * 31 + "1", "e" * 31 + "2", "e" * 31 + "3", "e" * 31 + "4"
+INC_FILE, INC_OBS_FILE = "e" * 31 + "5", "e" * 31 + "6"
+
+
+def _with_an_incident(parquet, smart_8_1=True):
+    """One independent incident with an observation, a file of its own and a file of the observation's."""
+    from tests.conftest import CAT_LIVE
+    _rewrite(parquet / "waypoint.parquet", f"INSERT INTO x (uuid, ca_uuid, source, x, y, datetime, wp_comment, last_modified_by, id, incident_type_uuid) "
+             f"VALUES ('{INC}', '{CA_A}', 'INDINC', 123.5, 14.5, TIMESTAMP '2021-06-01 09:00:00', 'Crop raid', '{EMP_LEAD}', 'INC-1', {repr(INC_TYPE) if smart_8_1 else 'NULL'})")
+    if not smart_8_1:
+        _rewrite(parquet / "waypoint.parquet", "ALTER TABLE x DROP COLUMN incident_type_uuid")
+    _rewrite(parquet / "wp_observation_group.parquet", f"INSERT INTO x VALUES ('{INC_GROUP}', '{INC}')")
+    _rewrite(parquet / "wp_observation.parquet", f"INSERT INTO x VALUES ('{INC_OBS}', '{INC_GROUP}', '{CAT_LIVE}', '{EMP_TWO}')")
+    _rewrite(parquet / "wp_attachments.parquet", f"INSERT INTO x VALUES ('{INC_FILE}', '{INC}', 'scene.jpg', NULL)")
+    import duckdb
+    con = duckdb.connect()
+    con.execute(f"COPY (SELECT '{INC_OBS_FILE}' AS uuid, '{INC_OBS}' AS obs_uuid, 'ct_photo_0.png' AS filename, NULL::VARCHAR AS signature_type_uuid) TO '{parquet / 'observation_attachment.parquet'}' (FORMAT parquet)")
+    if smart_8_1:
+        con.execute(f"COPY (SELECT '{INC_TYPE}' AS uuid, '{CA_A}' AS ca_uuid, 'incident' AS keyid, true AS is_active) TO '{parquet / 'incident_type.parquet'}' (FORMAT parquet)")
+
+
+def test_an_independent_incident_is_written_as_a_waypoint_without_a_leg_day(smart_parquet, tmp_path):
+    from export.bundle import build_incidents, waypoint_builder
+    _with_an_incident(smart_parquet)
+    files = tmp_path / "attachments" / CA_A / "incidents" / INC
+    files.mkdir(parents=True); (files / "scene.jpg").write_bytes(b"scene"); (files / "ct_photo_0.png").write_bytes(b"photo")
+    db, warnings, out = SmartDb(smart_parquet), [], tmp_path / "bundle"
+    wp = waypoint_builder(db, CA_A, ZoneInfo("Asia/Manila"), tmp_path / "attachments", out, warnings)
+    (inc,) = build_incidents(db, CA_A, wp, warnings)["incidents"]
+    assert inc["uuid"] == hyphenate(INC) and inc["id"] == "INC-1" and "leg_day_uuid" not in inc
+    assert inc["time"] == "2021-06-01T09:00:00+08:00" and inc["location"] == [123.5, 14.5] and inc["comment"] == "Crop raid"
+    assert inc["source"] == "INDINC" and inc["incident_type"] == "incident" and inc["configurable_model_uuid"] is None
+    assert inc["attachments"] == [{"uuid": hyphenate(INC_FILE), "filename": "scene.jpg", "path": f"attachments/{hyphenate(INC)}/scene.jpg"}]
+    (obs,) = inc["observation_groups"][0]["observations"]
+    assert obs["employee_uuid"] == hyphenate(EMP_TWO) and obs["category_key"] == "animals.liveanimals"
+    assert obs["attachments"] == [{"uuid": hyphenate(INC_OBS_FILE), "filename": "ct_photo_0.png", "path": f"attachments/{hyphenate(INC)}/ct_photo_0.png"}]
+    assert (out / "attachments" / hyphenate(INC) / "scene.jpg").read_bytes() == b"scene", "from incidents/<waypoint>, not patrol/<patrol>"
+    assert (out / "attachments" / hyphenate(INC) / "ct_photo_0.png").read_bytes() == b"photo"
+    assert warnings == []
+    # it is not also one of a patrol's waypoints, and a patrol's waypoint is not an incident
+    patrols = build_patrols(db, CA_A, ZoneInfo("Asia/Manila"), None, None, [])
+    wps = [w for p in patrols["patrols"] for l in p["legs"] for w in l["waypoints"]]
+    assert [w["uuid"] for w in wps] == [hyphenate(WP_1)] and wps[0]["leg_day_uuid"]
+    assert all(o["attachments"] == [] for g in wps[0]["observation_groups"] for o in g["observations"])
+
+
+def test_incident_files_the_filestore_lacks_are_said_once(smart_parquet, tmp_path):
+    from export.bundle import build_incidents, waypoint_builder
+    _with_an_incident(smart_parquet)
+    db, warnings = SmartDb(smart_parquet), []
+    build_incidents(db, CA_A, waypoint_builder(db, CA_A, ZoneInfo("Asia/Manila"), tmp_path / "none", None, warnings), warnings)
+    assert warnings == ["2 of 2 incident attachments are not in the extracted filestore"]
+
+
+def test_a_database_before_8_1_has_incidents_with_no_type(smart_parquet):
+    from export.bundle import build_incidents, waypoint_builder
+    _with_an_incident(smart_parquet, smart_8_1=False)
+    db = SmartDb(smart_parquet)
+    (inc,) = build_incidents(db, CA_A, waypoint_builder(db, CA_A, ZoneInfo("Asia/Manila"), None, None, []), [])["incidents"]
+    assert inc["incident_type"] is None and inc["configurable_model_uuid"] is None
+
+
+def test_a_bundle_with_incidents_says_version_3_and_validates(smart_parquet, tmp_path):
+    from export.bundle import validate_bundle_dir
+    _with_an_incident(smart_parquet)
+    db = SmartDb(smart_parquet); out = tmp_path / "bundle"
+    m = write_bundle(db, db.cas()[0], out, "Asia/Manila", "configured", None, {"kind": "backup", "file": "x.zip"})
+    assert m["bundle_schema_version"] == 3 and (out / "incidents.json").exists()
+    assert (m["counts"]["incidents"], m["counts"]["incident_observations"], m["counts"]["incident_attachments"]) == (1, 1, 2)
+    assert m["counts"]["waypoints"] == 1 and m["counts"]["attachments"] == 1, "a patrol's are counted apart"
+    assert validate_bundle_dir(out) == []
+    doc = json.loads((out / "incidents.json").read_text()); del doc["incidents"][0]["location"]
+    (out / "incidents.json").write_text(json.dumps(doc))
+    assert any("incidents.json" in e and "location" in e for e in validate_bundle_dir(out))
+    (out / "incidents.json").unlink()
+    assert any("incidents.json: missing" in e for e in validate_bundle_dir(out)), "version 3 promises the file"
+
+
+def test_a_bundle_without_incidents_is_as_it_was(smart_parquet, tmp_path):
+    from export.bundle import validate_bundle_dir
+    db = SmartDb(smart_parquet); out = tmp_path / "bundle"
+    (out).mkdir(); (out / "incidents.json").write_text("{}")   # left by an earlier export of other data
+    m = write_bundle(db, db.cas()[0], out, "Asia/Manila", "configured", None, {"kind": "backup", "file": "x.zip"})
+    assert m["bundle_schema_version"] == 2 and not (out / "incidents.json").exists() and validate_bundle_dir(out) == []
