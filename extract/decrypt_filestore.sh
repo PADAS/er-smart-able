@@ -6,9 +6,14 @@
 # filestore), and the first 16 bytes of each file are the IV
 # (org.wcs.smart.cipher.EncryptUtils in the SMART source).
 #
-# Covers patrol waypoint attachments (<ca>/patrol/...) and Profiles
-# attachments (<ca>/intelligence2/attachments/...). The output mirrors the
-# filestore layout: <out_dir>/<ca_uuid>/...
+# Covers patrol waypoint attachments (<ca>/patrol/...), Profiles
+# attachments (<ca>/intelligence2/attachments/...) and independent incidents'
+# (<ca>/incidents/<waypoint>/...). The output mirrors the filestore layout:
+# <out_dir>/<ca_uuid>/...
+#
+# The hosted extraction job does not hand this script a backup's incidents/
+# folder, which can be far larger than its disk: it decrypts those itself, one
+# file at a time (web/job.py, store_incident_files, by the same rule).
 #
 # A Conservation Area export's filestore holds a single CA and omits the
 # <ca_uuid>/ level (patrol/... sits at its top). Pass that CA's uuid as the
@@ -37,5 +42,5 @@ while IFS= read -r -d '' f; do
   else
     rm -f "$dest"; echo "FAILED: $rel"; fail=$((fail + 1))
   fi
-done < <(find "$FS" \( -path "*/patrol/*" -o -path "*/intelligence2/attachments/*" \) -type f -print0)
+done < <(find "$FS" \( -path "*/patrol/*" -o -path "*/intelligence2/attachments/*" -o -path "*/incidents/*" \) -type f -print0)
 echo "decrypted: $ok, copied plaintext: $plain, failed: $fail"

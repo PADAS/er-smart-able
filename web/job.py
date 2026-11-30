@@ -75,10 +75,14 @@ def stop_tree(proc, grace: float = 30.0):
     proc.wait()
 
 
-# What of a backup's filestore the extraction reads: the same two places extract/decrypt_filestore.sh
-# looks in (a test keeps the two the same). The rest of it (incident attachments, reports, maps) is not
-# migrated, and can be most of a backup: one of 19.9 GB held 0.1 GB of database and 19.8 GB of incident photos.
+# What of a backup's filestore is migrated, in the places extract/decrypt_filestore.sh looks in (a test
+# keeps these the same as its patterns). Patrol and Profiles attachments are unpacked for ./smart-able
+# to decrypt. Incident attachments are not: they can be most of a backup (one of 19.9 GB held 0.1 GB of
+# database and 19.8 GB of incident photos), more than this job's disk, which is its memory. They are
+# read from the zip one at a time, decrypted and stored (store_incident_files). The rest of the
+# filestore (reports, maps) is not migrated.
 FILESTORE_READ = ("/patrol/", "/intelligence2/attachments/")
+FILESTORE_STORED = ("/incidents/",)
 
 
 def is_read(member: str) -> bool:
@@ -111,6 +115,108 @@ def unpack_read(f, dest: Path) -> tuple:
     return took, left, left_bytes
 
 
+PLAIN_MAGIC = (b"\xff\xd8", b"\x89\x50", b"\x25\x50", b"\x47\x49")   # jpg, png, pdf, gif: as decrypt_filestore.sh tells them
+
+
+def decrypt_attachment(data: bytes, ca_uuid: str):
+    """One filestore file in the clear, or None when it cannot be decrypted. SMART encrypts an
+    attachment with AES-128-CBC: the key is the conservation area's uuid as 16 bytes, the first 16
+    bytes of the file are the IV. A file that is already an image or a PDF is left as it is. The rule
+    extract/decrypt_filestore.sh applies with openssl, here without a file on disk."""
+    if data[:2] in PLAIN_MAGIC:
+        return data
+    if len(data) < 16:
+        return None
+    from cryptography.hazmat.primitives import padding
+    from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
+    try:
+        d = Cipher(algorithms.AES(bytes.fromhex(ca_uuid)), modes.CBC(data[:16])).decryptor()
+        padded = d.update(data[16:]) + d.finalize()
+        u = padding.PKCS7(128).unpadder()
+        return u.update(padded) + u.finalize()
+    except ValueError:   # not a whole number of blocks, a wrong key, or a key that is not a uuid
+        return None
+
+
+def incident_file(member: str, export_ca: str | None = None):
+    """(conservation area uuid, path under its folder) for an incident's file in a backup's filestore,
+    or None for any other file. A backup has filestore/<ca uuid>/incidents/<waypoint>/<file>; a
+    Conservation Area export leaves the <ca uuid> level out, and export_ca is then whose it is."""
+    parts = member.split("/")
+    if "filestore" not in parts[:-1]:
+        return None
+    rest = parts[parts.index("filestore") + 1:]
+    if any(p in ("", ".", "..") for p in rest):
+        return None
+    if len(rest) >= 3 and rest[1] == "incidents":
+        ca, rel = rest[0].lower(), rest[1:]
+    elif len(rest) >= 2 and rest[0] == "incidents" and export_ca:
+        ca, rel = export_ca.lower(), rest
+    else:
+        return None
+    if len(ca) != 32 or any(c not in "0123456789abcdef" for c in ca):
+        return None
+    return ca, "/".join(rel)
+
+
+def export_ca_uuid(src: Path):
+    """The conservation area of an unpacked Conservation Area export: line 1 of conservationarea.dat."""
+    for f in sorted(Path(src).rglob("conservationarea.dat")):
+        line = f.read_text(encoding="utf-8", errors="replace").splitlines()[:1]
+        if line and len(line[0].strip()) == 32:
+            return line[0].strip().lower()
+    return None
+
+
+INCIDENT_WORKERS = int(os.environ.get("INCIDENT_FILE_WORKERS", 8))
+
+
+def store_incident_files(store, dataset_id: str, obj: str, export_ca: str | None = None, say=print) -> dict:
+    """Store the backup's incident attachments beside the site's other attachments, in the clear:
+    site/attachments/<ca uuid>/incidents/<waypoint>/<file>, the filestore's own layout, which is where
+    the browser and the load look for them. Each is read from the zip where it is stored, decrypted
+    and written, a few at a time: none of them is on this job's disk, and no more than a few are in its
+    memory. Returns the counts."""
+    import zipfile
+    from concurrent.futures import ThreadPoolExecutor
+    with store.open_upload(dataset_id, obj) as f:
+        if not zipfile.is_zipfile(f):
+            return {}
+        f.seek(0)
+        with zipfile.ZipFile(f) as z:
+            todo = [(i.filename, incident_file(i.filename, export_ca)) for i in sorted(z.infolist(), key=lambda i: i.header_offset) if not i.is_dir()]
+    todo = [(name, where) for name, where in todo if where]
+    counts = {"stored": 0, "failed": 0, "bytes": 0}
+    if not todo:
+        return counts
+    say(f"storing {len(todo)} incident attachments", flush=True)
+    local = threading.local()
+    lock = threading.Lock()
+
+    def one(item):
+        name, (ca, rel) = item
+        if not hasattr(local, "zip"):   # a reader each: one file handle cannot be read from two places at once
+            local.f = store.open_upload(dataset_id, obj)
+            local.zip = zipfile.ZipFile(local.f)
+        plain = decrypt_attachment(local.zip.read(name), ca)
+        if plain is None:
+            with lock:
+                counts["failed"] += 1
+            say(f"FAILED to decrypt: {name}", flush=True)
+            return
+        store.put_site_file(dataset_id, f"attachments/{ca}/{rel}", plain)
+        with lock:
+            counts["stored"] += 1
+            counts["bytes"] += len(plain)
+            if counts["stored"] % 1000 == 0:
+                say(f"  {counts['stored']} of {len(todo)} stored ({counts['bytes'] / 1e9:.1f} GB)", flush=True)
+
+    with ThreadPoolExecutor(max_workers=max(1, INCIDENT_WORKERS)) as pool:
+        list(pool.map(one, todo))   # list(): an error in any of them is raised here
+    say(f"incident attachments stored: {counts['stored']} ({counts['bytes'] / 1e9:.1f} GB), failed: {counts['failed']}", flush=True)
+    return counts
+
+
 def fetch_source(store, dataset_id: str, doc: dict, dest_dir: Path) -> Path:
     """What ./smart-able is run on. A zip is not copied here and unzipped whole: the files the
     extraction reads are unpacked straight from storage, into a folder named as the upload was (the
@@ -124,8 +230,8 @@ def fetch_source(store, dataset_id: str, doc: dict, dest_dir: Path) -> Path:
                 dest = Path(dest_dir) / Path(doc.get("source_name") or obj).name
                 took, left, left_bytes = unpack_read(f, dest)
                 print(f"unpacked {took} files of the backup" + (
-                    f"; left {left} files ({left_bytes / 1e9:.1f} GB) of its filestore that are not migrated "
-                    "(only patrol and Profiles attachments are)" if left else ""), flush=True)
+                    f"; left {left} files ({left_bytes / 1e9:.1f} GB) of its filestore: incident attachments, "
+                    "stored after the extraction, and files that are not migrated (reports, maps)" if left else ""), flush=True)
                 return dest
     return store.fetch_upload(dataset_id, obj, dest_dir)
 
@@ -145,7 +251,8 @@ def main(dataset_id: str) -> int:
     proc = None
     try:
         src = fetch_source(store, dataset_id, doc, work / "in")
-        env = {**os.environ, "SMART_ABLE_WORK": str(work / "out")}
+        # incident attachments are not unpacked here (store_incident_files): the export is told not to look for them
+        env = {**os.environ, "SMART_ABLE_WORK": str(work / "out"), "SMART_ABLE_INCIDENT_FILES": "apart"}
         print(f"extracting {src} -> {work / 'out'}", flush=True)
         proc = subprocess.Popen([str(ROOT / "smart-able"), "all", str(src)], cwd=str(ROOT), env=env,
                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
@@ -203,6 +310,17 @@ def main(dataset_id: str) -> int:
         if export:
             print("publishing export", flush=True)
             store.put_export(dataset_id, export_dir)
+        # after the site: publishing it clears what was there, these files included
+
+        def say(line, **_):
+            print(line, flush=True)
+            log_lines.append(line)
+            try:
+                store.update(dataset_id, log_tail=tail_of(log_lines))
+            except Exception:  # noqa: BLE001  the live log is a courtesy
+                pass
+        store_incident_files(store, dataset_id, upload_object(doc), export_ca_uuid(src) if Path(src).is_dir() else None, say)
+        tail = tail_of(log_lines)
         store.update(dataset_id, status="ready", log_tail=tail, export=export, finished_at=now(),
                      cas=[{"id": c.get("id"), "n": c.get("n")} for c in meta.get("cas", [])],
                      db_version=meta.get("db_version"),

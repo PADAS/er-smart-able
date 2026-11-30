@@ -345,3 +345,34 @@ second. The files are in the waypoint's folder either way:
 Not done yet: the incident files themselves. The extraction job leaves
 `incidents/` out of what it unpacks (the note above), the browser does
 not show incidents, and the importer does not read `incidents.json`.
+
+## 2026-11-30: Incident attachments are decrypted at extraction and stored with the site
+
+An incident's files are most of a backup that records incidents: 19.8 GB
+of one that is 19.9 GB. The extraction job cannot unpack them (its disk
+is its memory, 16 GB), and the load job cannot fetch them with the
+bundle for the same reason.
+
+At extraction, after the site is published, the job reads each incident
+file from the zip where it is stored, decrypts it and writes it to
+`site/attachments/<ca uuid>/incidents/<waypoint>/<file>`, eight at a
+time. That is the filestore's own layout, where the browser looks for a
+patrol's attachments too. None is on the job's disk. The rule is
+`extract/decrypt_filestore.sh`'s (AES-128-CBC, the conservation area's
+uuid as the key, the first 16 bytes the IV), in Python rather than
+openssl; a test decrypts the same files both ways.
+
+The bundle lists an incident's attachments at the path they would have
+in it, and does not hold them: the job sets
+`SMART_ABLE_INCIDENT_FILES=apart`, which tells the export their absence
+is not a warning. A load fetches each from the site as it uploads it.
+Run from the command line, `./smart-able` decrypts `incidents/` with
+the rest and the bundle holds copies, as for patrols.
+
+Chosen over decrypting at load time from the uploaded zip, which stores
+nothing more but stops working when the zip is deleted after 30 days,
+and leaves the browser without them. The cost is a decrypted copy in
+storage for as long as the dataset exists.
+
+A re-extraction stores them all again: publishing the site clears what
+was there.

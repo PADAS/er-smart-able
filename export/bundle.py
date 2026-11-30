@@ -8,6 +8,7 @@ export/bundle.schema.json.
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import struct
 from collections import defaultdict
@@ -242,10 +243,14 @@ def waypoint_builder(db: SmartDb, ca_uuid: str, zone: ZoneInfo, attachments_root
 INCIDENT_SOURCE = "INDINC"   # waypoint.source of an independent incident
 
 
-def build_incidents(db: SmartDb, ca_uuid: str, waypoint, warnings: List[str]) -> dict:
+def build_incidents(db: SmartDb, ca_uuid: str, waypoint, warnings: List[str], files_apart: bool = False) -> dict:
     """The conservation area's independent incidents: waypoints recorded on their own, outside any patrol.
     Each is written as a patrol's waypoint is, without the leg day, and with what kind of incident it is
-    (SMART 8.1) and the configurable model it was recorded with."""
+    (SMART 8.1) and the configurable model it was recorded with.
+
+    files_apart: the incidents' files were not extracted with the rest and are stored on their own
+    (the hosted job does this; they can be far more than fits beside the bundle). They are listed all
+    the same, at the path they would have, and their absence here is not a warning."""
     cols = db.cols("waypoint")
     kind = (f"(SELECT keyid FROM {db.t('incident_type')} t WHERE t.uuid = w.incident_type_uuid)"
             if "incident_type_uuid" in cols and db.has("incident_type") else "NULL")
@@ -256,7 +261,7 @@ def build_incidents(db: SmartDb, ca_uuid: str, waypoint, warnings: List[str]) ->
                    [ca_uuid, INCIDENT_SOURCE])
     missing: List[str] = []
     out = [{**waypoint(w, f"incidents/{w['uuid']}", missing), "incident_type": w["incident_type"], "configurable_model_uuid": H(w["cm_uuid"])} for w in rows]
-    if missing:
+    if missing and not files_apart:
         total = sum(len(i["attachments"]) + sum(len(o["attachments"]) for g in i["observation_groups"] for o in g["observations"]) for i in out)
         warnings.append(f"{len(missing)} of {total} incident attachments are not in the extracted filestore")
     return {"incidents": out}
@@ -458,7 +463,7 @@ def write_bundle(db: SmartDb, ca: CA, out_dir: Path, zone_name: str, zone_source
     check_track_offset(db, ca.uuid, warnings, loaded)
     waypoint = waypoint_builder(db, ca.uuid, zone, attachments_root, out_dir, warnings)
     patrols = build_patrols(db, ca.uuid, zone, attachments_root, out_dir, warnings, waypoint)
-    incidents = build_incidents(db, ca.uuid, waypoint, warnings)
+    incidents = build_incidents(db, ca.uuid, waypoint, warnings, files_apart=os.environ.get("SMART_ABLE_INCIDENT_FILES") == "apart")
     reference = build_reference(db, ca.uuid)
     legs = [l for p in patrols["patrols"] for l in p["legs"]]
     wps = [w for l in legs for w in l["waypoints"]]
