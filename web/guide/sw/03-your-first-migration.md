@@ -52,7 +52,7 @@ Hali inakuwa **inahitaji kushughulikiwa** na matokeo yanaeleza kinachohitajika. 
 
 ## 8. Ingiza doria
 
-Uingizaji wa moduli data ukiwa **imekamilika**, anzisha uingizaji wa pili wa eneo lilelile la hifadhi kwenye tovuti ileile, **Cha kuingiza** ikiwa **Moduli data na doria**. Acha tarehe wazi ili kuingiza doria zote, au ziweke ili kuleta miezi michache kwanza.
+Uingizaji wa moduli data ukiwa **imekamilika**, anzisha uingizaji wa pili wa eneo lilelile la hifadhi kwenye tovuti ileile, **Cha kuingiza** ikiwa **Moduli data, doria na matukio huru**. Acha tarehe wazi ili kuingiza doria zote na matukio huru yote, au ziweke ili kuleta miezi michache kwanza.
 
 Uingizaji mrefu unaendelea wenyewe. Ukurasa wa uingizaji unaonyesha maendeleo yake na muda uliobaki; unaweza kufunga ukurasa na kurudi baadaye.
 

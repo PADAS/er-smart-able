@@ -237,6 +237,11 @@ function browseLink(d) {
     (currentLang() !== 'en' ? ' <span class="tiny">' + T('dataset.browseInEnglish') + '</span>' : '');
 }
 
+// what an area holds, in a few words (HTML), for the load dialog's list of areas: its patrols, and its incidents when it has some
+function areaSummary(e) {
+  return tn('units.patrols', Number(e.patrols || 0)) + (e.incidents ? ', ' + tn('units.incidents', Number(e.incidents)) : '');
+}
+
 // what an area holds, for the Overview: each count the extraction recorded (one made before a count was
 // recorded has no such field, and says nothing of it), and under them its attachments by kind of file
 var FILE_KINDS = { image: 'units.files.image', pdf: 'units.files.pdf', word: 'units.files.word', sheet: 'units.files.sheet', audio: 'units.files.audio', video: 'units.files.video', other: 'units.files.other' };

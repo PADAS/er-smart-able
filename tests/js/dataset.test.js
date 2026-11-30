@@ -63,7 +63,7 @@ test('a loads tab row names what the load wrote after its status', () => {
                  { id: 'l3', ca_id: 'ALPHA', status: 'done', site: { name: 'phinney' }, created_at: '2026-11-03T00:00:00+00:00', options: {} }];
   const h = P.renderDatasetPage(d, 'loads', { loads });
   assert.match(h, /data-load="l1"[\s\S]*st-success[^<]*<\/span><div class="tiny">Data model only<\/div>/);
-  assert.match(h, /data-load="l2"[\s\S]*<div class="tiny">Patrols from 2024-01-01 to 2024-12-31<\/div>/);
+  assert.match(h, /data-load="l2"[\s\S]*<div class="tiny">Patrols and incidents from 2024-01-01 to 2024-12-31<\/div>/);
   assert.doesNotMatch(h.slice(h.indexOf('data-load="l3"')).split('</tr>')[0], /<div class="tiny">/);
 });
 test('the loads and rangers tables sit inside a panel, so a phone scrolls the panel, not the page', () => {
@@ -246,4 +246,10 @@ test('the Overview says what each area holds: patrols, waypoints, incidents and 
   assert.match(h, /19,192 attachments: 18,298 images, 815 PDFs, 65 audio files, 9 Word documents, 5 other</, 'the most first');
   assert.match(h, /5 patrols · 232 waypoints · 0 incidents · 1 observation<div>0 attachments<\/div>/);
   assert.match(h, /12 patrols<\/td>/, 'an area extracted before the counts were recorded says only its patrols');
+});
+
+test('the load dialog names an area by its patrols, and its incidents when it has some', () => {
+  assert.equal(P.areaSummary({ patrols: 5 }), '5 patrols');
+  assert.equal(P.areaSummary({ patrols: 0, incidents: 2507 }), '0 patrols, 2,507 incidents');
+  assert.equal(P.areaSummary({ patrols: 12, incidents: 0 }), '12 patrols');
 });

@@ -373,6 +373,17 @@ def test_a_data_model_load_needs_no_patrols(client, launches):
     assert _create(c, ds, _site(store), scope="datamodel").status_code == 201
 
 
+def test_an_area_of_incidents_alone_can_be_loaded(client, launches):
+    """An area with no patrols and some independent incidents has those to load: it is not told to load the data model only."""
+    app, c = client
+    store = app.get_store()
+    ds = _dataset(store, export=[{**EXPORT[0], "patrols": 0, "incidents": 2507}])
+    assert _create(c, ds, _site(store)).status_code == 201
+    none = _dataset(store, export=[{**EXPORT[0], "patrols": 0, "incidents": 0}])
+    r = _create(c, none, _site(store))
+    assert r.status_code == 400 and r.json()["code"] == "no_patrols"
+
+
 def test_a_time_window_is_kept_and_validated(client, launches):
     app, c = client
     store = app.get_store()

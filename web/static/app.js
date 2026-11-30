@@ -662,7 +662,7 @@ async function loadDialog(d, caId, keep) {
   dialog(t('loadDialog.title', { name: d.name }),
     '<p class="muted tiny">' + T('loadDialog.intro') + '</p>' +
     '<form id="ldForm" class="ld-grid">' +
-    field('loadDialog.area', 'ldCa', '<select id="ldCa">' + d.export.map(e => '<option value="' + esc(e.dir) + '">' + T('loadDialog.areaOption', { name: e.name || e.ca_id }, { patrols: tn('units.patrols', e.patrols || 0) }) + '</option>').join('') + '</select>', '', '', true) +
+    field('loadDialog.area', 'ldCa', '<select id="ldCa">' + d.export.map(e => '<option value="' + esc(e.dir) + '">' + T('loadDialog.areaOption', { name: e.name || e.ca_id }, { contents: areaSummary(e) }) + '</option>').join('') + '</select>', '', '', true) +
     field('loadDialog.site', 'ldSite', '<select id="ldSite">' + sites.map(s => '<option value="' + esc(s.id) + '">' + esc(s.name) + ' · ' + esc(s.url) + '</option>').join('') + '<option value="__add__">' + T('loadDialog.addSite') + '</option></select>', '', '', true) +
     field('loadDialog.labelLanguage', 'ldLang', '<select id="ldLang"></select>') +
     field('loadDialog.configurableModel', 'ldCm', '<select id="ldCm" aria-describedby="ldCmHint"></select>', 'ldCmHint', 'load-sets') +
