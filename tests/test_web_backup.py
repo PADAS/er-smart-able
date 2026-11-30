@@ -366,7 +366,9 @@ def test_a_replaced_backup_is_deleted_under_the_name_it_is_stored_by(tmp_path, m
 
 
 def test_the_extraction_job_reads_the_backup_under_the_name_it_is_stored_by():
-    assert 'fetch_upload(dataset_id, upload_object(doc)' in (ROOT / "web" / "job.py").read_text()
+    src = (ROOT / "web" / "job.py").read_text()
+    fetch = src[src.index("def fetch_source"):]; fetch = fetch[:fetch.index("\n\n\n")]
+    assert "obj = upload_object(doc)" in fetch and "open_upload(dataset_id, obj)" in fetch and "fetch_upload(dataset_id, obj" in fetch
 
 
 def test_the_cloud_store_takes_a_pending_upload_in_the_transaction_that_claims_the_extraction():

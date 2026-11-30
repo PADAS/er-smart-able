@@ -27,6 +27,10 @@ class FakeStore:
     def fetch_upload(self, id, name, dest):
         return dest / name
 
+    def open_upload(self, id, name):   # not a zip: the job falls back to fetching it whole
+        import io
+        return io.BytesIO(b"not a zip")
+
     def put_site(self, id, site):
         self.doc["site_published"] = True
 
@@ -164,3 +168,114 @@ def test_lines_before_a_quiet_stretch_are_published_without_waiting_for_the_next
     store.update = watching
     assert run(store, QuietProc([]), every=0.1) == 0
     assert store.doc["log_tail"] == "one\ntwo\nthree"
+
+
+# ---- a backup is unpacked from storage, and only the files the extraction reads
+def backup_zip(path, layout):
+    import zipfile
+    with zipfile.ZipFile(path, "w") as z:
+        for name, body in layout.items():
+            z.writestr(name, body)
+    return path
+
+
+CA = "c4f7afbfe5a146f3ac36f65d52117fc8"
+BACKUP = {
+    "smartdb/service.properties": b"x", "smartdb/seg0/c10.dat": b"db", "smartdb/log/log1.dat": b"log",
+    f"filestore/{CA}/patrol/p1/wp/photo.jpeg": b"patrol photo",
+    f"filestore/{CA}/intelligence2/attachments/a/doc.pdf": b"profile doc",
+    f"filestore/{CA}/incidents/i1/big.jpeg": b"I" * 5000, f"filestore/{CA}/reports/r.rptdesign": b"R" * 300,
+    f"filestore/{CA}/maps/m.png": b"M" * 200,
+}
+
+
+def files_under(d):
+    return sorted(p.relative_to(d).as_posix() for p in Path(d).rglob("*") if p.is_file())
+
+
+def test_only_the_files_the_extraction_reads_are_unpacked(tmp_path):
+    z = backup_zip(tmp_path / "b.zip", BACKUP)
+    with open(z, "rb") as f:
+        took, left, left_bytes = job.unpack_read(f, tmp_path / "out")
+    assert (took, left, left_bytes) == (5, 3, 5500)
+    assert files_under(tmp_path / "out") == sorted(k for k in BACKUP if "/incidents/" not in k and "/reports/" not in k and "/maps/" not in k)
+    assert (tmp_path / "out" / "filestore" / CA / "patrol/p1/wp/photo.jpeg").read_bytes() == b"patrol photo"
+
+
+def test_a_conservation_area_export_keeps_its_tables_and_its_patrol_attachments(tmp_path):
+    """An export's filestore has no conservation area level: patrol/ sits at its top."""
+    layout = {"ca/conservationarea.dat": b"x", "ca/database/smart.patrol.csv": b"t", "ca/filestore/patrol/p/x.jpg": b"p",
+              "ca/filestore/incidents/i.jpg": b"i", "ca/filestore/intelligence2/attachments/a.pdf": b"a"}
+    with open(backup_zip(tmp_path / "e.zip", layout), "rb") as f:
+        assert job.unpack_read(f, tmp_path / "out")[:2] == (4, 1)
+    assert "ca/filestore/incidents/i.jpg" not in files_under(tmp_path / "out")
+
+
+def test_what_is_unpacked_of_the_filestore_is_what_the_decrypt_step_looks_for(tmp_path):
+    """extract/decrypt_filestore.sh finds files by two -path patterns; a file it would find must be unpacked."""
+    import re
+    sh = (ROOT / "extract" / "decrypt_filestore.sh").read_text()
+    assert tuple(re.findall(r'-path "\*(/[^"]*?/)\*"', sh)) == job.FILESTORE_READ
+    assert job.is_read("smartdb/seg0/patrol.dat") and job.is_read("a file named filestore") and job.is_read("x/filestore")
+    assert not job.is_read("filestore/ca/patrolling/x.jpg") and not job.is_read("filestore/ca/intelligence2/other/x")
+    assert job.is_read("data/filestore/ca/patrol/x") and job.is_read("filestore/patrol/x")
+
+
+def test_a_file_named_to_land_outside_the_folder_stays_inside_it(tmp_path):
+    with open(backup_zip(tmp_path / "b.zip", {"../../escaped.txt": b"x", "/abs.txt": b"y", "smartdb/a": b"z"}), "rb") as f:
+        job.unpack_read(f, tmp_path / "out" / "in")
+    assert not (tmp_path / "escaped.txt").exists() and not (tmp_path / "out" / "escaped.txt").exists()
+    assert all((tmp_path / "out" / "in") in p.parents for p in (tmp_path / "out").rglob("*") if p.is_file())
+
+
+class ZipStore(FakeStore):
+    def __init__(self, path, **doc):
+        super().__init__(); self.path, self.fetched = path, []; self.doc.update(doc)
+
+    def open_upload(self, id, name):
+        self.opened = name
+        return open(self.path, "rb")
+
+    def fetch_upload(self, id, name, dest):
+        self.fetched.append(name)
+        return dest / name
+
+
+def test_the_job_unpacks_a_zip_in_place_under_the_name_it_was_uploaded_by(tmp_path, capsys):
+    store = ZipStore(backup_zip(tmp_path / "stored.zip", BACKUP), source_name="SMART backup.zip", source_object="ef96d382-SMART backup.zip")
+    src = job.fetch_source(store, "d1", store.doc, tmp_path / "in")
+    assert src == tmp_path / "in" / "SMART backup.zip" and src.is_dir(), "the export's manifest names its source by this"
+    assert store.opened == "ef96d382-SMART backup.zip" and store.fetched == [], "read where it is stored, and not copied whole"
+    assert (src / "smartdb" / "service.properties").is_file() and not (src / "filestore" / CA / "incidents").exists()
+    said = capsys.readouterr().out
+    assert "unpacked 5 files" in said and "left 3 files (0.0 GB)" in said and "not migrated" in said
+
+
+def test_a_file_that_is_not_a_zip_is_fetched_as_it_is_for_the_extraction_to_refuse(tmp_path):
+    notzip = tmp_path / "x.zip"; notzip.write_bytes(b"junk")
+    store = ZipStore(notzip, source_name="x.zip")
+    assert job.fetch_source(store, "d1", store.doc, tmp_path / "in") == tmp_path / "in" / "x.zip" and store.fetched == ["x.zip"]
+    bak = ZipStore(notzip, source_name="x.bak")
+    job.fetch_source(bak, "d1", bak.doc, tmp_path / "in")
+    assert bak.fetched == ["x.bak"] and not hasattr(bak, "opened")
+
+
+# ---- review of PR 59
+def test_an_export_whose_filestore_has_nothing_to_unpack_is_still_extracted(tmp_path):
+    """Its filestore folder is then not there at all, and ./smart-able must take that as no attachments."""
+    import re
+    import shutil
+    import subprocess
+    layout = {"ca/conservationarea.dat": b"x", "ca/database/smart.patrol.csv": b"t", "ca/filestore/incidents/w/i.jpg": b"i", "ca/filestore/maps/m.png": b"m"}
+    with open(backup_zip(tmp_path / "e.zip", layout), "rb") as f:
+        assert job.unpack_read(f, tmp_path / "out")[:2] == (2, 2)
+    assert not (tmp_path / "out" / "ca" / "filestore").exists()
+    script = (ROOT / "smart-able").read_text()
+    declared = re.search(r"^  local db exp (fs\S*) input", script, re.M)
+    assert declared and declared.group(1) == "fs=", "fs has a value from the start"
+    # the lines that read it, under the shell option the script runs with, in every bash here
+    body = 'set -euo pipefail; f() { local db exp fs= input ca_uuid=; exp=$1; [ -d "$exp/filestore" ] && fs=$exp/filestore; echo "filestore: ${fs:-none}"; if [ -n "$fs" ]; then echo decrypt; fi; }; f "$1"'
+    for sh in {shutil.which("bash"), "/opt/homebrew/bin/bash", "/usr/local/bin/bash"}:
+        if sh and Path(sh).exists():
+            r = subprocess.run([sh, "-c", body, "x", str(tmp_path / "out" / "ca")], capture_output=True, text=True)
+            assert r.returncode == 0 and r.stdout.strip() == "filestore: none", (sh, r.stderr)

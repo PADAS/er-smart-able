@@ -1,9 +1,11 @@
 # The extraction job: the whole smart-able toolchain (Java 21 for Derby, the
 # DuckDB CLI, OpenSSL, unzip, uv) plus this checkout. Run as a Cloud Run Job
 # with DATASET_ID set; web/job.py fetches the upload, runs ./smart-able all,
-# and publishes the site. Size the job's memory for the in-memory /tmp: a
-# 3 GB install zip needs about 16 GiB (zip + unzipped copy + CSV + Parquet +
-# decrypted photos); a Conservation Area export needs far less.
+# and publishes the site. Size the job's memory for the in-memory /tmp. The
+# zip itself is not copied there: web/job.py unpacks from storage only the
+# files the extraction reads (the database, patrol and Profiles attachments).
+# What must fit is those files, their CSV and Parquet, and the decrypted
+# photos. A 3 GB install zip needed about 16 GiB when the zip was copied too.
 FROM eclipse-temurin:21-jdk-noble
 
 ARG DUCKDB_VERSION=v1.1.3

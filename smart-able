@@ -109,7 +109,9 @@ extract() {
     esac
   fi
 
-  local db exp fs input ca_uuid=
+  # fs is given a value here: a Conservation Area export with no filestore folder never sets it, and
+  # bash 4.4 and later (the job's) treat a local that was only declared as unset, which set -u refuses
+  local db exp fs= input ca_uuid=
   if db=$(find_db "$src"); then
     input=database
     printf 'backup\n%s\n' "$(basename "$backup")" > "$WORK/source.txt"   # for the export manifest

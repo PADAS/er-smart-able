@@ -75,6 +75,61 @@ def stop_tree(proc, grace: float = 30.0):
     proc.wait()
 
 
+# What of a backup's filestore the extraction reads: the same two places extract/decrypt_filestore.sh
+# looks in (a test keeps the two the same). The rest of it (incident attachments, reports, maps) is not
+# migrated, and can be most of a backup: one of 19.9 GB held 0.1 GB of database and 19.8 GB of incident photos.
+FILESTORE_READ = ("/patrol/", "/intelligence2/attachments/")
+
+
+def is_read(member: str) -> bool:
+    """Whether the extraction reads this file of a backup: all of it but the filestore, and of the
+    filestore the attachments it decrypts."""
+    parts = member.split("/")
+    if "filestore" not in parts[:-1]:
+        return True
+    rest = "/" + "/".join(parts[parts.index("filestore") + 1:])
+    return any(place in rest for place in FILESTORE_READ)
+
+
+def unpack_read(f, dest: Path) -> tuple:
+    """Unpack from the zip open at f the files the extraction reads, into dest. The zip is read in
+    place: only those files' bytes are fetched, so a backup far larger than this job's disk is extracted
+    as long as what is read of it fits. Returns (files unpacked, files left, bytes left)."""
+    import zipfile
+    dest.mkdir(parents=True, exist_ok=True)
+    took = left = left_bytes = 0
+    with zipfile.ZipFile(f) as z:
+        # in the order they lie in the zip: reading on, not back and forth
+        for info in sorted(z.infolist(), key=lambda i: i.header_offset):
+            if info.is_dir():
+                continue
+            if is_read(info.filename):
+                z.extract(info, dest)   # extract() keeps a member inside dest, whatever its name says
+                took += 1
+            else:
+                left += 1; left_bytes += info.file_size
+    return took, left, left_bytes
+
+
+def fetch_source(store, dataset_id: str, doc: dict, dest_dir: Path) -> Path:
+    """What ./smart-able is run on. A zip is not copied here and unzipped whole: the files the
+    extraction reads are unpacked straight from storage, into a folder named as the upload was (the
+    export's manifest names its source). Anything else is fetched as it is, for ./smart-able to refuse."""
+    import zipfile
+    obj = upload_object(doc)
+    if str(obj).lower().endswith(".zip"):
+        with store.open_upload(dataset_id, obj) as f:
+            if zipfile.is_zipfile(f):
+                f.seek(0)
+                dest = Path(dest_dir) / Path(doc.get("source_name") or obj).name
+                took, left, left_bytes = unpack_read(f, dest)
+                print(f"unpacked {took} files of the backup" + (
+                    f"; left {left} files ({left_bytes / 1e9:.1f} GB) of its filestore that are not migrated "
+                    "(only patrol and Profiles attachments are)" if left else ""), flush=True)
+                return dest
+    return store.fetch_upload(dataset_id, obj, dest_dir)
+
+
 def main(dataset_id: str) -> int:
     # a TERM (the local backend's timeout, Cloud Run's) unwinds through the finally below, which stops the tree
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
@@ -89,7 +144,7 @@ def main(dataset_id: str) -> int:
     log_lines = []
     proc = None
     try:
-        src = store.fetch_upload(dataset_id, upload_object(doc), work / "in")
+        src = fetch_source(store, dataset_id, doc, work / "in")
         env = {**os.environ, "SMART_ABLE_WORK": str(work / "out")}
         print(f"extracting {src} -> {work / 'out'}", flush=True)
         proc = subprocess.Popen([str(ROOT / "smart-able"), "all", str(src)], cwd=str(ROOT), env=env,

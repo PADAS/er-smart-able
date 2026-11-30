@@ -50,7 +50,7 @@ from auth import AUTH_DISABLED, allowed_entries, current_user, email_allowed, en
 from er_site import HostError, SiteUnreachable, TokenRejected, check_token, normalize_host
 from errors import ApiError
 from findings import EVENT_CATEGORY, SET_NAME_MAX, ca_identifier, set_category
-from store import (LOAD_ACTIVE, load_working, LOAD_FIELDS, ROOT, LocalStore, access, can_read, can_view, extract_in_progress, get_store, is_owner,
+from store import (EXTRACT_ACTIVE, LOAD_ACTIVE, load_working, LOAD_FIELDS, ROOT, LocalStore, access, can_read, can_view, extract_in_progress, get_store, is_owner,
                    load_in_progress, now, pending_object, safe_relpath, stored_name, upload_expires_at, upload_object)
 
 logging.basicConfig(level=logging.INFO)
@@ -312,9 +312,26 @@ async def extract(id: str, user=Depends(current_user)):
     return {"ok": True, "execution": execution}
 
 
+def _reap_extract(store, doc: dict) -> dict:
+    """A dataset still marked queued or running whose job has in fact ended without finishing is marked
+    failed, with what the job service says of it. Such a job was killed outright and recorded nothing, and
+    the dataset would otherwise read "running" until the hold lapses (EXTRACT_STALE_AFTER). Asked when the
+    dataset's page is read, which is where someone is waiting on it. Returns the dataset as it then is."""
+    execution = doc.get("execution")
+    if doc.get("status") not in EXTRACT_ACTIVE or not execution:
+        return doc
+    try:
+        why = store.extract_outcome(execution)
+        if why and store.fail_dead_extract(doc["id"], execution, why):
+            return store.get(doc["id"]) or doc
+    except Exception:  # noqa: BLE001  a courtesy: the page is served as the dataset stands
+        logging.exception("could not ask after the extraction of %s", doc.get("id"))
+    return doc
+
+
 @app.get("/api/datasets/{id}")
-async def get_dataset(id: str, user=Depends(current_user)):
-    doc = _load(id, user, view=True)
+def get_dataset(id: str, user=Depends(current_user)):   # a plain def: the lookups below are off the event loop
+    doc = _reap_extract(get_store(), _load(id, user, view=True))
     _viewing(doc, user, "dataset")
     out = _public(doc, user)
     # the uploaded backup is stored apart from what was extracted, and for a limited time: say so (one

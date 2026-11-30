@@ -232,3 +232,62 @@ def test_put_export_publishes_every_ca_and_not_the_staging_dir(client, tmp_path)
     assert store.export_exists(id, "ALPHA") and not store.export_exists(id, ".export-staging")
     got = store.fetch_export(id, "ALPHA", tmp_path / "fetched")
     assert (got / "bundle" / "manifest.json").is_file() and (got / "datamodel.xml").is_file()
+
+
+# ---- an extraction whose job was killed outright: it recorded nothing, and the job service knows
+def test_a_job_that_died_without_reporting_is_marked_failed_when_its_page_is_read(tmp_path, monkeypatch):
+    import importlib, sys
+    monkeypatch.setenv("BACKEND", "local"); monkeypatch.setenv("AUTH_DISABLED", "true"); monkeypatch.setenv("LOCAL_DIR", str(tmp_path / "data"))
+    monkeypatch.syspath_prepend(str(ROOT / "web"))
+    for m in ("app", "store", "auth", "er_site"):
+        sys.modules.pop(m, None)
+    app = importlib.import_module("app")
+    from fastapi.testclient import TestClient
+    from store import now
+    c = TestClient(app.app); store = app.get_store()
+    who = {"owner_email": "dev@earthranger.com", "owner_uid": "dev_dev_at_earthranger_com", "shared_with": []}
+    new = lambda **k: store.create({"name": "x", "source_name": "b.zip", "status": "running", "started_at": now(),
+                                    "created_at": now(), "updated_at": now(), "execution": "jobs/j/executions/e1", **who, **k})
+    asked = []
+    said = {"jobs/j/executions/e1": "The extraction stopped before it could report why. Cloud Run: killed"}
+    monkeypatch.setattr(type(store), "extract_outcome", lambda self, e: asked.append(e) or said.get(e))
+    id = new()
+    d = c.get(f"/api/datasets/{id}").json()
+    assert d["status"] == "failed" and d["extract_held"] is False and "Cloud Run: killed" in d["error"]
+    assert store.get(id)["finished_at"], "and it is free to be extracted or uploaded again"
+    # one still going, or that ended well and is about to say so, is left as it is
+    going = new(execution="jobs/j/executions/e2")
+    assert c.get(f"/api/datasets/{going}").json()["status"] == "running"
+    # nothing is asked once the dataset has its answer, or before it names a run
+    asked.clear()
+    c.get(f"/api/datasets/{id}"); c.get(f"/api/datasets/{new(status='ready')}"); c.get(f"/api/datasets/{new(status='queued', execution=None)}")
+    assert asked == []
+    # the job service not answering does not take the page down
+    monkeypatch.setattr(type(store), "extract_outcome", lambda self, e: (_ for _ in ()).throw(RuntimeError("denied")))
+    assert c.get(f"/api/datasets/{going}").json()["status"] == "running"
+
+
+def test_a_run_claimed_since_is_not_failed_for_the_run_before_it(tmp_path, monkeypatch):
+    monkeypatch.setenv("BACKEND", "local"); monkeypatch.setenv("LOCAL_DIR", str(tmp_path / "data"))
+    import importlib, sys
+    monkeypatch.syspath_prepend(str(ROOT / "web"))
+    sys.modules.pop("store", None)
+    S = importlib.import_module("store")
+    store = S.get_store()
+    id = store.create({"name": "x", "status": "failed", "execution": "jobs/j/executions/old", "created_at": S.now(), "updated_at": S.now()})
+    assert store.claim_extract(id) is True
+    assert store.get(id)["execution"] is None, "a new run does not name the run before it"
+    assert store.fail_dead_extract(id, "jobs/j/executions/old", "dead") is False and store.get(id)["status"] == "queued"
+    store.update(id, execution="jobs/j/executions/new", status="running")
+    assert store.fail_dead_extract(id, "jobs/j/executions/old", "dead") is False
+    assert store.fail_dead_extract(id, "jobs/j/executions/new", "dead") is True and store.get(id)["status"] == "failed"
+    assert store.fail_dead_extract(id, "jobs/j/executions/new", "again") is False, "once"
+
+
+def test_the_cloud_store_asks_the_job_service_and_fails_the_dataset_in_a_transaction():
+    src = (ROOT / "web" / "store.py").read_text()
+    gcp = src[src.index("class GcpStore"):]
+    ask = gcp[gcp.index("def extract_outcome"):]; ask = ask[:ask.index("\n    def ", 10)]
+    assert "get_execution" in ask and "running_count" in ask and "failed_count" in ask and "cancelled_count" in ask
+    fail = gcp[gcp.index("def fail_dead_extract"):]; fail = fail[:fail.index("\n    def ", 10)]
+    assert "@firestore.transactional" in fail and "_ended(" in fail

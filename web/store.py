@@ -48,7 +48,14 @@ EXTRACT_STALE_AFTER = timedelta(seconds=int(os.environ.get("EXTRACT_STALE_AFTER_
 
 
 # what a claim clears, so a queued run never shows the previous run's log or times as its own
-NEW_RUN = {"log_tail": "", "started_at": None, "finished_at": None}
+# execution too: until the new run's is recorded, the dataset must not name the run before it, whose
+# end would be read as this one's (app._reap_extract)
+NEW_RUN = {"log_tail": "", "started_at": None, "finished_at": None, "execution": None}
+
+
+def _ended(doc, execution: str) -> bool:
+    """Whether the dataset is still waiting on this execution: the one it names, and not yet reported on."""
+    return doc is not None and doc.get("execution") == execution and doc.get("status") in EXTRACT_ACTIVE
 
 
 # How long an uploaded backup is stored. In production a storage rule deletes it this many days after
@@ -322,6 +329,23 @@ class LocalStore:
             self._write(data)
             return True
 
+    def extract_outcome(self, execution: str):
+        """Why an extraction's job ended without finishing, or None. Here the worker thread reports
+        every way it ends itself (start_extract), so there is nothing to find out."""
+        return None
+
+    def fail_dead_extract(self, id: str, execution: str, error: str) -> bool:
+        """Mark the dataset failed if it is still waiting on this execution. Under the lock, so a run
+        that reported meanwhile, or one claimed since, is left alone."""
+        with self.lock:
+            data = self._read()
+            doc = data.get(id)
+            if not _ended(doc, execution):
+                return False
+            doc.update(status="failed", error=error, finished_at=now(), updated_at=now())
+            self._write(data)
+            return True
+
     def forget_dropped(self, id: str, names: list):
         """Take files that have been removed off the dataset's list of dropped ones. Under the lock the
         claims add to it with, and by name: one a claim listed meanwhile stays listed."""
@@ -427,6 +451,10 @@ class LocalStore:
 
     def fetch_upload(self, id: str, filename: str, dest_dir: Path) -> Path:
         return self._p(id) / "upload" / Path(filename).name  # already local
+
+    def open_upload(self, id: str, filename: str):
+        """The uploaded backup as a file that can be read from any position, without a copy of it."""
+        return open(self.upload_path(id, filename), "rb")
 
     def put_site(self, id: str, site_dir: Path):
         dest = self._p(id) / "site"
@@ -658,6 +686,35 @@ class GcpStore:
 
         return claim(self.db.transaction())
 
+    def extract_outcome(self, execution: str):
+        """Why an extraction's job ended without finishing, or None while it runs or when it succeeded.
+        A job killed outright (out of memory or disk, its time limit) never records "failed" itself:
+        Cloud Run knows, and this asks it."""
+        if "/executions/" not in str(execution or ""):
+            return None
+        from google.cloud import run_v2
+        ex = run_v2.ExecutionsClient().get_execution(name=execution)
+        if ex.running_count or not (ex.failed_count or ex.cancelled_count):
+            return None
+        said = next((c.message for c in ex.conditions if c.type_ == "Completed" and c.message), "")
+        return "The extraction stopped before it could report why." + (f" Cloud Run: {said}" if said else "")
+
+    def fail_dead_extract(self, id: str, execution: str, error: str) -> bool:
+        """Mark the dataset failed if it is still waiting on this execution. A transaction, so a run
+        that reported meanwhile, or one claimed since, is left alone."""
+        from google.cloud import firestore
+        ref = self._col().document(id)
+
+        @firestore.transactional
+        def fail(tx) -> bool:
+            snap = ref.get(transaction=tx)
+            if not _ended(snap.to_dict() if snap.exists else None, execution):
+                return False
+            tx.update(ref, {"status": "failed", "error": error, "finished_at": now(), "updated_at": now()})
+            return True
+
+        return fail(self.db.transaction())
+
     def forget_dropped(self, id: str, names: list):
         """Take files that have been removed off the dataset's list of dropped ones. An array removal,
         which the database applies to the list as it then is: one a claim listed meanwhile stays listed."""
@@ -793,6 +850,12 @@ class GcpStore:
         dest.parent.mkdir(parents=True, exist_ok=True)
         self.bucket.blob(f"datasets/{id}/upload/{Path(filename).name}").download_to_filename(str(dest))
         return dest
+
+    def open_upload(self, id: str, filename: str):
+        """The uploaded backup as a file that can be read from any position, without a copy of it: each
+        read fetches that range from storage. In pieces of 4 MiB, so reading one small file out of a
+        large zip does not fetch far past it."""
+        return self.bucket.blob(f"datasets/{id}/upload/{Path(filename).name}").open("rb", chunk_size=4 * 1024 * 1024)
 
     def put_site(self, id: str, site_dir: Path):
         from concurrent.futures import ThreadPoolExecutor
