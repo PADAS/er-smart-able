@@ -303,7 +303,7 @@ function renderLoadsTab(d, loads) {
   if (!list.length) return '<div class="page-head"><h2>' + T('dataset.tabLoads') + '</h2>' + btn + '</div><p class="empty">' + T('dataset.noLoads') + '</p>';
   return '<div class="page-head"><h2>' + T('dataset.tabLoads') + '</h2>' + btn + '</div><div class="panel"><table><thead><tr><th>' + T('dataset.colAreaSite') + '</th><th>' + T('dataset.colStatus') + '</th><th>' + T('dataset.colProgress') + '</th><th>' + T('dataset.colStarted') + '</th><th>' + T('dataset.colBy') + '</th></tr></thead><tbody>' +
     list.map(l => {
-      var p = l.progress, prog = p && p.patrols_total ? T('dataset.progress', { done: fmtNum(p.done || 0) }, { total: tn('units.patrols', p.patrols_total) }) : '';
+      var p = l.progress, at = hasProgress(p) ? progressOf(p) : null, prog = at ? T('dataset.progress', { done: fmtNum(at.done) }, { total: tn(at.incidents ? 'units.incidents' : 'units.patrols', at.total) }) : '';
       return '<tr data-load="' + esc(l.id) + '"><td><a href="#/datasets/' + esc(d.id) + '/loads/' + esc(l.id) + '"><b>' + esc(areaName(d, l.ca_id)) + '</b> → ' + (l.site ? esc(l.site.name) : T('dataset.removedSite')) + '</a></td>' +
         '<td>' + pill(l.status) + (l.held ? ' <span class="tiny">' + T('dataset.held') + '</span>' : '') + (loadScope(l) ? '<div class="tiny">' + esc(loadScope(l)) + '</div>' : '') + '</td><td class="tiny">' + prog + '</td><td class="tiny">' + esc(fmtDate(l.created_at)) + '</td><td class="tiny">' + esc(l.owner_email || '') + '</td></tr>';
     }).join('') + '</tbody></table></div>';
@@ -419,7 +419,7 @@ function renderFindings(findings, status) {
 // the progress bar and import summary, the log (open while the load is active) and the load's files
 function renderProgress(l, active) {
   const p = l.progress;
-  return (p && p.patrols_total && l.mode !== 'plan' ? '<h3>' + T('progress.title') + '</h3><div class="bar"><div style="width:' + (100 * p.done / p.patrols_total).toFixed(1) + '%"></div></div><p class="tiny">' + importSummary(l, active) + '</p>' : '') +
+  return (hasProgress(p) && l.mode !== 'plan' ? '<h3>' + T('progress.title') + '</h3><div class="bar"><div style="width:' + (100 * progressOf(p).done / (progressOf(p).total || 1)).toFixed(1) + '%"></div></div><p class="tiny">' + importSummary(l, active) + '</p>' : '') +
     (l.continuations ? '<p class="tiny">' + tn('progress.continued', l.continuations) + '</p>' : '') +
     (l.log_tail ? '<details' + (active ? ' open' : '') + '><summary class="tiny">' + T(active ? 'progress.logLive' : 'progress.logTail') + '</summary><pre class="log">' + esc(l.log_tail) + '</pre></details>' : '') +
     '<p class="tiny">' + T('progress.files') + ' ' + ['plan.json', 'findings.json', 'checklist.json', 'checklist.md', 'rangers.json', 'import-ledger.json', 'log.txt'].map(n => '<a href="/api/loads/' + esc(l.id) + '/files/' + n + '" download>' + n + '</a>').join(' · ') + '</p>';
@@ -474,17 +474,38 @@ function stageSummary(stage, row, l, active) {
   } else if (stage === 'import') {
     if (dry) {
       if ('planned' in m) parts.push(m.already_done ? T('stages.summary.toLoadDone', { done: fmtNum(m.already_done) }, { patrols: tn('units.patrols', m.planned) }) : T('stages.summary.toLoad', null, { patrols: tn('units.patrols', m.planned) }));
-    } else if (l.progress && l.progress.patrols_total) parts.push(importSummary(l, active && row.status === 'running'));
+    } else if (hasProgress(l.progress)) parts.push(importSummary(l, active && row.status === 'running'));
   }
   return parts.join(' · ');
 }
 
+// A load imports patrols and, where the area has them, independent incidents. Whether there is progress to
+// show, and what the bar is of: incidents while they are being written (done then counts them), the
+// patrols otherwise, and the incidents again for an area that has no patrols.
+function hasProgress(p) { return !!(p && (p.patrols_total || p.incidents_total)); }
+function progressOf(p) {
+  if (p.phase === 'incidents') return { done: p.done || 0, total: p.phase_total || p.incidents_total || 0, incidents: true };
+  if (p.patrols_total) return { done: p.done || 0, total: p.patrols_total, incidents: false };
+  return { done: p.incidents_done || 0, total: p.incidents_total || 0, incidents: true };
+}
 // returns HTML, like stageSummary
 function importSummary(l, live) {
-  const p = l.progress;
-  const counts = [tn('progress.of', p.patrols_total, { done: fmtNum(p.done) })];
-  if (p.failed) counts.push(T('progress.failed', { n: fmtNum(p.failed) }));
-  if (p.skipped) counts.push(T('progress.alreadyThere', { n: fmtNum(p.skipped) }));
+  const p = l.progress, at = progressOf(p), inPhase = p.phase === 'incidents';
+  const counts = [];
+  if (inPhase) {
+    counts.push(tn('progress.incidentsOf', at.total, { done: fmtNum(at.done) }));
+    if (p.failed) counts.push(T('progress.failed', { n: fmtNum(p.failed) }));
+  } else {
+    if (p.patrols_total) {
+      counts.push(tn('progress.of', p.patrols_total, { done: fmtNum(p.done) }));
+      if (p.failed) counts.push(T('progress.failed', { n: fmtNum(p.failed) }));
+      if (p.skipped) counts.push(T('progress.alreadyThere', { n: fmtNum(p.skipped) }));
+    }
+    if (p.incidents_done != null) {   // a finished run: the incidents beside the patrols
+      counts.push(tn('progress.incidentsOf', p.incidents_total, { done: fmtNum(p.incidents_done) }));
+      if (p.incidents_failed) counts.push(T('progress.failed', { n: fmtNum(p.incidents_failed) }));
+    }
+  }
   const of = counts.join(', ');
   const row = (l.stages || {}).import || {};
   if (!live) {   // a finished run reads as a whole: a per-minute rate would mix its two phases
@@ -500,15 +521,17 @@ function importSummary(l, live) {
   }
   // the import runs every patrol's events, then every patrol's tracks; done restarts with each phase
   const since = p.phase ? p.phase_started_at : row.started_at;
-  let s = p.phase ? T(p.phase === 'tracks' ? 'progress.tracks' : 'progress.events', null, { of: of }) : of;
+  let s = p.phase ? T(p.phase === 'tracks' ? 'progress.tracks' : inPhase ? 'progress.incidents' : 'progress.events', null, { of: of }) : of;
   const mins = since ? (now() - Date.parse(since)) / 60000 : null;
   const written = p.done - ((p.phase ? p.phase_skipped : p.skipped) || 0);   // skips take no time; a phase also skips what a stopped run left half done
   if (mins && mins > 0.5 && written > 0) {
     const rate = written / mins;
     s += ' · ' + T('progress.rate', { rate: rate.toFixed(1) });
-    if (p.done < p.patrols_total) {
-      const left = fmtDur((p.patrols_total - p.done) / rate * 60);
-      s += ' · ' + (p.phase === 'events' ? T('progress.leftPhase', { dur: left }) : T('progress.left', { dur: left }));
+    if (at.done < at.total) {
+      const left = fmtDur((at.total - at.done) / rate * 60);
+      // more follows the patrols' events (incidents, tracks) and the incidents (tracks, where there are patrols)
+      const more = p.phase === 'events' || (inPhase && p.patrols_total);
+      s += ' · ' + (more ? T('progress.leftPhase', { dur: left }) : T('progress.left', { dur: left }));
     }
   }
   return s;

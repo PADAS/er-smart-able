@@ -193,6 +193,8 @@
     "b": "{{n}} B",
     "patrols_one": "{{count}} patrulla",
     "patrols_other": "{{count}} patrullas",
+    "incidents_one": "{{count}} incidente",
+    "incidents_other": "{{count}} incidentes",
     "waypoints_one": "{{count}} coordenada",
     "waypoints_other": "{{count}} coordenadas",
     "hoursMinutes": "{{h}} h {{m}} min",
@@ -453,6 +455,11 @@
         "title_one": "{{count}} patrulla no se pudo importar",
         "title_other": "{{count}} patrullas no se pudieron importar",
         "fix": "Lea cada error de abajo. Si nombra un equipo, un sujeto o un tipo de evento que falta, corríjalo en el sitio y después haga clic en Continuar. Solo se reintentan estas patrullas."
+      },
+      "incidents_failed": {
+        "title_one": "{{count}} incidente no se pudo importar",
+        "title_other": "{{count}} incidentes no se pudieron importar",
+        "fix": "Lea cada error de abajo. Si nombra un sujeto o un tipo de evento que falta, corríjalo en el sitio y después haga clic en Continuar. Solo se reintentan estos incidentes."
       }
     },
     "datamodel": {
@@ -478,6 +485,8 @@
     "title": "Progreso",
     "of_one": "{{done}} de {{count}} patrulla",
     "of_other": "{{done}} de {{count}} patrullas",
+    "incidentsOf_one": "{{done}} de {{count}} incidente",
+    "incidentsOf_other": "{{done}} de {{count}} incidentes",
     "failed": "{{n}} con error",
     "alreadyThere": "{{n}} ya existentes",
     "continued_one": "Continuó {{count}} vez más allá del límite del trabajo.",
@@ -490,9 +499,10 @@
     "backfilled": "{{count}} de ellos, de una carga anterior, recibieron ahora su autor",
     "tracks": "Trayectos: {{of}}",
     "events": "Eventos: {{of}}",
+    "incidents": "Incidentes: {{of}}",
     "rate": "{{rate}} por minuto",
     "left": "quedan unos {{dur}}",
-    "leftPhase": "quedan unos {{dur}} en esta fase, luego los trayectos"
+    "leftPhase": "quedan unos {{dur}} en esta fase, luego el resto"
   },
   "plan": {
     "title": "Plan",

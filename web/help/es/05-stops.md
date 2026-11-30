@@ -129,6 +129,10 @@ Una advertencia. smart-able anotó cosas sobre los datos cuando escribió el paq
 
 Cada patrulla fallida se enumera con su error. La mayoría de los errores nombran algo que falta en el sitio: un equipo, un sujeto, un tipo de evento. Corríjalo y después **Continuar**; solo se reintentan las patrullas fallidas. Un `500` en un identificador de patrulla que ya está en el sitio es EarthRanger rechazando un duplicado; el reintento lee la patrulla existente y sigue adelante.
 
+### Hubo incidentes que no se pudieron importar {#finding-incidents_failed}
+
+Cada incidente fallido aparece con su error. Un incidente es un registro que SMART guarda fuera de cualquier patrulla; se escribe como un evento de EarthRanger por cada una de sus observaciones. La mayoría de los errores nombran algo que falta en el sitio: un sujeto, un tipo de evento. Corríjalo y después haga clic en **Continuar**; solo se reintentan los incidentes fallidos.
+
 ### El token del sitio ya no funciona {#finding-site_token_rejected}
 
 El sitio rechazó el token, así que no se escribió nada. Quite el sitio, regístrelo de nuevo con un token que funcione e inicie una carga nueva.

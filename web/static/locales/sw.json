@@ -193,6 +193,8 @@
     "b": "{{n}} B",
     "patrols_one": "doria {{count}}",
     "patrols_other": "doria {{count}}",
+    "incidents_one": "tukio huru {{count}}",
+    "incidents_other": "matukio huru {{count}}",
     "waypoints_one": "kielekezi {{count}}",
     "waypoints_other": "vielekezi {{count}}",
     "hoursMinutes": "saa {{h}} dakika {{m}}",
@@ -453,6 +455,11 @@
         "title_one": "Doria {{count}} ilishindwa kuingizwa",
         "title_other": "Doria {{count}} zilishindwa kuingizwa",
         "fix": "Soma kila hitilafu hapa chini. Kama inataja timu, mhusika au aina ya tukio inayokosekana, rekebisha hilo kwenye tovuti, kisha bonyeza Endelea. Ni doria hizi tu zinazojaribiwa tena."
+      },
+      "incidents_failed": {
+        "title_one": "Tukio huru {{count}} lilishindwa kuingizwa",
+        "title_other": "Matukio huru {{count}} yalishindwa kuingizwa",
+        "fix": "Soma kila hitilafu hapa chini. Kama inataja mhusika au aina ya tukio inayokosekana, rekebisha hilo kwenye tovuti, kisha bonyeza Endelea. Ni matukio haya tu yanayojaribiwa tena."
       }
     },
     "datamodel": {
@@ -478,6 +485,8 @@
     "title": "Maendeleo",
     "of_one": "{{done}} kati ya doria {{count}}",
     "of_other": "{{done}} kati ya doria {{count}}",
+    "incidentsOf_one": "{{done}} kati ya tukio huru {{count}}",
+    "incidentsOf_other": "{{done}} kati ya matukio huru {{count}}",
     "failed": "{{n}} zimeshindwa",
     "alreadyThere": "{{n}} zilikuwepo tayari",
     "continued_one": "Uingizaji uliendelezwa mara {{count}} kupita kikomo cha muda wa kazi.",
@@ -490,9 +499,10 @@
     "backfilled": "{{count}} kati ya hayo ni ya uingizaji wa awali, na sasa yamepewa mripoti",
     "tracks": "Alama: {{of}}",
     "events": "Matukio: {{of}}",
+    "incidents": "Matukio huru: {{of}}",
     "rate": "{{rate}} kwa dakika",
     "left": "zimebaki takriban {{dur}}",
-    "leftPhase": "zimebaki takriban {{dur}} katika awamu hii, kisha alama"
+    "leftPhase": "zimebaki takriban {{dur}} katika awamu hii, kisha yaliyosalia"
   },
   "plan": {
     "title": "Mpango",

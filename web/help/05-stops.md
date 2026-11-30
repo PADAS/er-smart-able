@@ -127,6 +127,10 @@ A warning. smart-able noted things about the data when it wrote the bundle. They
 
 Each failed patrol is listed with its error. Most errors name something missing on the site: a team, a subject, an event type. Fix those, then Continue; only the failed patrols are retried. A `500` on a patrol id that is already on the site is EarthRanger refusing a duplicate; the retry reads the existing patrol and goes on.
 
+### Incidents failed to import {#finding-incidents_failed}
+
+Each failed incident is listed with its error. An incident is a record SMART holds outside any patrol; it is written as one EarthRanger event for each of its observations. Most errors name something missing on the site: a subject, an event type. Fix those, then Continue; only the failed incidents are retried.
+
 ### The site's token no longer works {#finding-site_token_rejected}
 
 The site refused the token, so nothing was written. Remove the site, register it again with a working token, and start a new load.

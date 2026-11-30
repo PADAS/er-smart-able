@@ -212,7 +212,7 @@ class Runner:
             dry = self.mode == "plan"
             bound_http_timeouts(self.network_timeout)
             m = self.migration_factory(workers=self.workers, bundle_dir=Path(export_dir) / "bundle", load_dir=self.load_dir, host=site["url"],
-                                       token=token, options=load["options"], dry_run=dry,
+                                       token=token, options=load["options"], dry_run=dry, attachment_fetcher=self._fetch_attachment,
                                        ca_identifier=load["options"].get("event_category") or ca_identifier(entry.get("ca_id")))
             del token
 
@@ -288,9 +288,13 @@ class Runner:
                                     ledger_done=m.ledger_done(), counts=m.counts(),
                                     differences=getattr(m, "differences", []), existing=getattr(m, "existing", "update"))
                 plan["event_type_set"] = event_set
+                planned_incidents = m.incidents()
+                if planned_incidents:   # only when the area has some: a plan for patrols alone is as it was
+                    plan["incidents"] = {"total": len(planned_incidents), "already_done": len(m.incidents_done())}
                 (self.load_dir / "plan.json").write_text(json.dumps(plan, indent=1))
                 (self.load_dir / "findings.json").write_text(json.dumps(findings, indent=1))
-                self.stages[stage]["metrics"] = {"planned": len(patrols), "already_done": plan["patrols"]["already_done"]}
+                self.stages[stage]["metrics"] = {"planned": len(patrols), "already_done": plan["patrols"]["already_done"],
+                                                 **({"incidents_planned": len(planned_incidents)} if planned_incidents else {})}
                 self._finish("planned", stage=stage, findings=findings, plan=plan)
                 return 0
             return self._import(m, load, findings, patrols)
@@ -306,9 +310,24 @@ class Runner:
             if not self.env.get("JOB_KEEP_WORK"):
                 shutil.rmtree(self.work, ignore_errors=True)
 
+    def _fetch_attachment(self, a: dict):
+        """A copy of a file the bundle lists and does not hold, for er-smart-sync to send and remove:
+        an incident's attachment, which the extraction stored with the site (job.store_incident_files)
+        because a backup's can be far more than fits beside a bundle. Named as the attachment is, since
+        EarthRanger takes the file's name from it. None when the site has no such file."""
+        m = re.fullmatch(r"attachments/([0-9a-fA-F-]{36})/([^/\\]+)", a.get("path") or "")
+        ca = (getattr(self, "ca_uuid", None) or "").replace("-", "").lower()
+        if not m or not ca or m.group(2) in (".", ".."):
+            return None
+        waypoint = m.group(1).replace("-", "").lower()
+        dest = self.work / "fetched" / (a.get("uuid") or waypoint) / m.group(2)
+        return self.store.fetch_site_file(self.dataset_id, f"attachments/{ca}/incidents/{waypoint}/{m.group(2)}", dest)
+
     def _import(self, m, load, findings, patrols) -> int:
         counts = m.counts()
         total = len(patrols)
+        incidents = m.incidents()
+        self.ca_uuid = m.ca_uuid()   # where _fetch_attachment looks
         stop, deleted = threading.Event(), threading.Event()
         last_push = {"t": self.clock(), "n": 0}
         last: dict = {}
@@ -339,11 +358,15 @@ class Runner:
                     self._log("load deleted; stopping")
                     return
                 live = {"patrols_total": total, "done": p["done"], "failed": p["failed"],
-                        "skipped": p.get("already_imported", 0), "events": counts.get("observations", 0),
+                        "skipped": p.get("already_imported", 0), "events": counts.get("observations", 0) + counts.get("incident_observations", 0),
                         "track_points": counts.get("track_points", 0)}
                 if phase:
                     live.update(phase=phase, phase_started_at=current["started_at"],
                                 phase_skipped=p.get("phase_skipped", 0))
+                if incidents:
+                    live["incidents_total"] = len(incidents)
+                if phase == "incidents":   # done and failed then count incidents, of this many
+                    live["phase_total"] = p.get("total", len(incidents))
                 last_live.clear(); last_live.update(live)
                 self._update(progress=live,
                              **({"log_tail": self._tail()} if periodic else {}))
@@ -366,13 +389,22 @@ class Runner:
         failed = result.get("failed") or {}
         for u, err in failed.items():
             self._log(f"failed {ids.get(u, u)}: {err}")
-        findings = self.findings = findings + F.from_failed_patrols(failed, ids)
+        incident_ids = {w["uuid"]: w.get("id") or w["uuid"] for w in incidents}
+        incidents_failed = result.get("incidents_failed") or {}
+        for u, err in incidents_failed.items():
+            self._log(f"failed incident {incident_ids.get(u, u)}: {err}")
+        findings = self.findings = (findings + F.from_failed_patrols(failed, ids)
+                                    + F.from_failed_incidents(incidents_failed, incident_ids))
         imported = len(result.get("imported") or [])
+        incidents_imported = len(result.get("incidents_imported") or [])
         # one write records the outcome, the final counts and the import row (closed by the outcome:
         # done or needs_attention end it, failed patrols are findings, a continuation keeps it running)
         progress = {"patrols_total": total, "done": imported + len(failed), "failed": len(failed),
-                    "skipped": last.get("already_imported", 0), "events": counts.get("observations", 0),
+                    "skipped": last.get("already_imported", 0), "events": counts.get("observations", 0) + counts.get("incident_observations", 0),
                     "track_points": counts.get("track_points", 0)}
+        if incidents:
+            progress.update(incidents_total=len(incidents), incidents_done=incidents_imported + len(incidents_failed),
+                            incidents_failed=len(incidents_failed))
         # er-smart-sync's counts are this execution's work (a continuation re-walks a patrol it retries, so
         # they cannot be summed into a load-wide figure); the row says what this execution did
         c = result.get("counts") or {}
@@ -381,9 +413,14 @@ class Runner:
                                             # who the events say reported them: the observer's subject, else the leg's leader
                                             "events_reported_by": c.get("events_reported_by", 0),
                                             "events_reported_by_backfilled": c.get("events_reported_by_backfilled", 0)}
+        if incidents:
+            self.stages["import"]["metrics"].update(incidents_imported=incidents_imported, incidents_failed=len(incidents_failed),
+                                                    attachments_posted=c.get("attachments_posted", 0),
+                                                    attachments_missing=c.get("attachments_missing", 0))
         if not result.get("stopped_early"):
             self.stages["import"].update(status="done", finished_at=now())   # it ran to its end; failed patrols are findings
         self._log(f"import: {imported} imported, {len(failed)} failed"
+                  + (f"; incidents: {incidents_imported} of {len(incidents)} imported, {len(incidents_failed)} failed" if incidents else "")
                   + (", stopped at the soft deadline" if result.get("stopped_early") else ""))
         if result.get("stopped_early"):
             n = load.get("continuations", 0) + 1
@@ -417,7 +454,8 @@ class Runner:
 class ErSmartSyncMigration:
     """er-smart-sync, called as a library, for one bundle against one site."""
 
-    def __init__(self, *, bundle_dir, load_dir, host, token, options, dry_run, ca_identifier, er_client=None, workers=1):
+    def __init__(self, *, bundle_dir, load_dir, host, token, options, dry_run, ca_identifier, er_client=None, workers=1,
+                 attachment_fetcher=None):
         from er_smart_sync.bundle import load_bundle
         from er_smart_sync.defaults import DryRunERClient
         from er_smart_sync.er_patrol_api import ERPatrolAPI
@@ -431,6 +469,7 @@ class ErSmartSyncMigration:
         self.language = options.get("language")
         self.cm_uuid = options.get("configurable_model")
         self.bundle = load_bundle(self.bundle_dir, language=self.language)
+        self.bundle.attachment_fetcher = attachment_fetcher   # for the files a bundle lists and does not hold
         client = er_client or ERClient(service_root=self.endpoint, username="", password="", token=token,
                                        client_id="das_web_client")
         self.workers = max(1, int(workers))
@@ -604,8 +643,29 @@ class ErSmartSyncMigration:
         from er_smart_sync import patrol_import
         return patrol_import.select_patrols(self.bundle, patrol_import.ImportOptions(**self._window()))
 
+    def _selected_incidents(self) -> list:
+        """The independent incidents this load imports: the window's, by each incident's own day; none
+        for a data-model-only load."""
+        if not hasattr(self, "_incident_selection"):
+            if self.options.get("scope") == "datamodel":
+                self._incident_selection = []
+            else:
+                from er_smart_sync import patrol_import
+                self._incident_selection = patrol_import.select_incidents(self.bundle, patrol_import.ImportOptions(**self._window()))
+        return self._incident_selection
+
+    def incidents(self) -> list:
+        return [{"uuid": w["uuid"], "id": w.get("id")} for w in self._selected_incidents()]
+
+    def ca_uuid(self) -> str:
+        return self.bundle.ca_uuid
+
+    def incidents_done(self) -> set:
+        done = self.ledger.incidents_done()
+        return {w["uuid"] for w in self._selected_incidents() if w["uuid"] in done}
+
     def _window_bundle(self):
-        """The bundle as the import will see it: only the window's patrols.
+        """The bundle as the import will see it: only the window's patrols and incidents.
         Readiness is about what this load imports, so a patrol outside the window must not
         block it; the patrol setup still runs on the whole bundle (the full data model)."""
         w = self._window()
@@ -613,7 +673,7 @@ class ErSmartSyncMigration:
             return self.bundle
         from dataclasses import replace
         # the tracks are not filtered: they are read a patrol at a time, so those of a patrol left out are never read
-        return replace(self.bundle, patrols=self._selected())
+        return replace(self.bundle, patrols=self._selected(), incidents=self._selected_incidents())
 
     def patrols(self) -> list:
         return [{"uuid": p["uuid"], "id": p.get("id"), "start_date": p.get("start_date")} for p in self._selected()]
@@ -626,7 +686,9 @@ class ErSmartSyncMigration:
         obs = sum(len(g.get("observations") or []) for p in self.bundle.patrols if p["uuid"] in selected
                   for leg in p["legs"] for wp in leg.get("waypoints") or [] for g in wp.get("observation_groups") or [])
         points = sum(self.bundle.tracks.points(u) for u in selected)   # from the bundle's index: no track is read to count
-        return {"observations": obs, "track_points": points}
+        inc = self._selected_incidents()
+        return {"observations": obs, "track_points": points, "incidents": len(inc),
+                "incident_observations": sum(len(g.get("observations") or []) for w in inc for g in w.get("observation_groups") or [])}
 
     def ledger_done(self) -> set:
         from er_smart_sync.import_ledger import STAGES   # the library's own list, so a stage it adds (0.15.0: locations) counts here too
@@ -645,7 +707,8 @@ class ErSmartSyncMigration:
                                           ns=self.ns, importer_version=pkg_version("er-smart-sync"),
                                           report=getattr(self, "_report", None), progress=progress, stop=stop, **extra)
         return {"imported": list(result.imported), "failed": dict(result.failed), "stopped_early": result.stopped_early,
-                "counts": dict(result.counts)}
+                "counts": dict(result.counts), "incidents_imported": list(result.incidents_imported),
+                "incidents_failed": dict(result.incidents_failed)}
 
 
 def make_migration(**kw):

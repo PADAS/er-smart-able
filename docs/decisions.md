@@ -394,3 +394,30 @@ viewers), and, through the app, the dataset's owner and whoever it is
 shared with. Unlike the uploaded zip they have no expiry: they go when
 the dataset is deleted, and a deleted object can be restored for 7 days
 (the bucket's soft-delete window).
+
+## 2026-11-30: A load imports the area's incidents, and fetches their files from the site
+
+The load job pins er-smart-sync 0.16.0, which reads a bundle's
+independent incidents and writes each as events on no patrol, after the
+patrols' events and before the tracks.
+
+- A load's date window selects incidents by each incident's own day. A
+  data-model-only load imports none.
+- A file the bundle lists and does not hold is fetched as it is sent:
+  the load job maps the bundle's `attachments/<waypoint>/<file>` to the
+  site's `attachments/<ca>/incidents/<waypoint>/<file>`, where the
+  extraction stored it, copies it to the job's work folder under its
+  own name (EarthRanger takes the name from the file) and er-smart-sync
+  removes it once sent. One file at a time is on the job's disk.
+- Progress keeps `patrols_total`, `done` and `failed` for the patrols.
+  While incidents are written the phase is `incidents`, `done` and
+  `failed` count incidents and `phase_total` is how many there are. A
+  finished load has `incidents_total`, `incidents_done` and
+  `incidents_failed` beside the patrols' counts. A load of an area with
+  no incidents has none of these fields.
+- Incidents that failed are a blocking finding of their own
+  (`import.incidents_failed`); Continue retries only those.
+
+Not done: the Match rangers list counts a person's patrols and not the
+incidents they recorded, so someone who only recorded incidents is
+listed with no patrols.

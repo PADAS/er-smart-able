@@ -229,3 +229,8 @@ test('a failed extraction offers its owner another upload, on the Overview where
   assert.doesNotMatch(P.renderDatasetPage({ ...failed, status: 'ready', error: null }, 'overview', {}), /reuploadBtn/);
   assert.doesNotMatch(P.renderDatasetPage({ ...failed, status: 'running', extract_held: true }, 'overview', {}), /reuploadBtn/);
 });
+test('the loads list counts incidents for a load of an area that has no patrols', () => {
+  const P = at(load());
+  const loads = [{ id: 'l1', ca_id: 'HWC', status: 'done', site: { name: 's', url: 's.pamdas.org' }, created_at: '2026-11-01T00:00:00+00:00', progress: { done: 0, patrols_total: 0, incidents_total: 2507, incidents_done: 2507 } }];
+  assert.match(P.renderLoadsTab({ ...own, export: [{ dir: 'HWC', ca_id: 'HWC' }] }, loads), /2,507 of 2,507 incidents/);
+});
