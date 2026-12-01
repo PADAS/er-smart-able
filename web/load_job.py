@@ -244,7 +244,10 @@ class Runner:
             except Exception as e:  # noqa: BLE001
                 self._log(f"the rangers list could not be made or recorded: {type(e).__name__}: {e}")
             (self.load_dir / "checklist.json").write_text(json.dumps(checklist, indent=1))
-            findings += F.from_checklist(checklist)
+            # the data model alone is for patrolling, so it always counts as having patrols; a history load
+            # counts the patrols its window selects
+            has_patrols = load["options"].get("scope") == "datamodel" or bool(m.patrols())
+            findings += F.from_checklist(checklist, has_patrols=has_patrols)
             self._log(f"patrol-datamodel: {len(checklist)} checklist item(s)")
             if not dry and F.has_blocking(findings):
                 self._finish("needs_attention", stage=stage, findings=findings)

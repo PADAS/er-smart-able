@@ -189,6 +189,7 @@ def test_every_finding_names_its_message_and_the_values_it_uses(findings):
         ("checklist.roster_group_unconfigured", {"group": "R05 Rangers"})]
     assert cl[3]["severity"] == "blocking", "the load would stop at the preflight anyway, with a less direct message"
     assert cl[3]["values"] == [{"label": "Subject group", "value": "R05 Rangers", "label_key": "subject_group"}]
+
     assert cl[0]["values"] == [{"label": "Team name", "value": "Alpha Team", "label_key": "team_name"}]
     assert cl[0]["title"] == "Create the patrol team Alpha Team", "the stored English is untouched"
     pre = findings.from_preflight({"blocking": [PRE("patrol_types", "blocking", "2 patrol type(s) the legs need are missing or inactive")],
@@ -208,6 +209,15 @@ def test_every_finding_names_its_message_and_the_values_it_uses(findings):
 ])
 def test_the_four_event_type_findings_are_told_apart(findings, level, message, key):
     assert findings.from_preflight({"blocking": [PRE("event_types", level, message)]})[0]["key"] == key
+
+
+def test_a_load_with_no_patrols_is_not_stopped_for_what_only_patrols_need(findings):
+    items = [{"code": "roster_group_unconfigured", "title": "Add the `Rangers` subject group to the patrol configuration", "steps": []},
+             {"code": "team", "title": "Create the patrol team Alpha", "steps": []}]
+    assert [f["severity"] for f in findings.from_checklist(items)] == ["blocking", "blocking"]
+    quiet = findings.from_checklist(items, has_patrols=False)
+    assert [f["severity"] for f in quiet] == ["warning", "blocking"], "only the roster's place in the configuration is the patrols' alone"
+    assert quiet[0]["key"] == "checklist.roster_group_unconfigured" and quiet[0]["params"] == {"group": "Rangers"}
 
 
 def test_retired_and_stranded_members_are_told_apart(findings):

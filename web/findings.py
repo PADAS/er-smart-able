@@ -179,11 +179,18 @@ def preflight_values(f: dict) -> list:
     return [{"label": "Team name", "value": n, "label_key": "team_name"} for n in names]
 
 
-def from_checklist(items: list) -> list:
+# What only a load's patrols need. A load that selects none (an area of incidents alone, or a date
+# window that holds only incidents) is not stopped for it: an incident's observer needs a subject,
+# not a place on the patrol roster.
+PATROLS_ONLY_CHECKLIST = frozenset({"roster_group_unconfigured"})
+
+
+def from_checklist(items: list, *, has_patrols: bool = True) -> list:
     out = []
     for i in items:
         key, params = _checklist_key(i)
-        out.append(finding("patrol_datamodel", i["code"], "blocking" if i["code"] in BLOCKING_CHECKLIST else "warning",
+        blocking = i["code"] in BLOCKING_CHECKLIST and (has_patrols or i["code"] not in PATROLS_ONLY_CHECKLIST)
+        out.append(finding("patrol_datamodel", i["code"], "blocking" if blocking else "warning",
                            i["title"], fix="\n".join(i.get("steps") or []), values=checklist_values(i), key=key, params=params))
     return out
 
