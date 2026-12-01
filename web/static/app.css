@@ -173,6 +173,21 @@ body:has(#modal:not([hidden])) #help { z-index: 55; }
 .finding.warning { border-color: var(--er-ui-status-warning); }
 .finding.info { border-color: var(--er-ui-status-running); }
 .finding pre { white-space: pre-wrap; font-size: 12px; margin: 4px 0; }
+/* the blocking findings: a box of numbered steps, each with its remedy in a bubble that points up at the step it answers */
+.todo { background: var(--er-ui-status-bg-error-bg); border: 1px solid var(--er-ui-status-error-destructive); border-radius: 10px; padding: 14px 16px; margin: 14px 0 18px; }
+.todo h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 4px; font-size: 18px; font-weight: 600; }
+.todo h3 .mi { font-size: 24px; color: var(--er-ui-status-error-destructive); }
+.todo > p { margin: 0 0 10px; }
+.todo ol { list-style: none; counter-reset: step; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+.todo li.finding { counter-increment: step; position: relative; border: 0; margin: 0; padding: 0 0 0 38px; font-size: 15px; }
+.todo li.finding::before { content: counter(step); position: absolute; left: 0; top: -2px; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center;
+  background: var(--er-ui-status-error-destructive); color: var(--er-ui-text-primary-text-reversed); font-size: 14px; font-weight: 600; }
+.remedy { position: relative; display: flex; gap: 10px; align-items: flex-start; margin-top: 10px; padding: 10px 14px; border-radius: 8px; max-width: 760px;
+  background: var(--er-ui-background-elevated-component); border: 1px solid var(--er-ui-field-outline); font-size: 14px; line-height: 21px; overflow-wrap: anywhere; }
+.remedy::before { content: ""; position: absolute; top: -7px; left: 22px; width: 12px; height: 12px; transform: rotate(45deg);
+  background: var(--er-ui-background-elevated-component); border-left: 1px solid var(--er-ui-field-outline); border-top: 1px solid var(--er-ui-field-outline); }
+.remedy .mi { color: var(--er-ui-cta-primary); margin-top: 2px; }
+.remedy p { margin: 2px 0 0; }
 .plan details { margin: 4px 0; }
 .plan summary { cursor: pointer; }
 table.rangers { margin-top: 6px; }

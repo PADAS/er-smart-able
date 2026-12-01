@@ -310,6 +310,13 @@
       "info": "información"
     },
     "fix": "Solución:",
+    "whatToDo": "Qué hacer",
+    "others": "Otros hallazgos",
+    "todo_one": "1 paso le espera antes de que esta carga pueda terminar",
+    "todo_other": "{{count}} pasos le esperan antes de que esta carga pueda terminar",
+    "todoPlanned": "Hágalos en el sitio de EarthRanger y después haga clic en Planificar de nuevo para comprobarlos. Si carga primero, la carga se detiene aquí hasta que estén hechos.",
+    "todoStopped": "La carga se ha detenido. Hágalos en el sitio de EarthRanger y después haga clic en Continuar.",
+    "todoOther": "Hágalos en el sitio de EarthRanger.",
     "howToFix": "Cómo corregirlo",
     "copy": "Copiar al portapapeles",
     "copyPrompt": "Copie este valor:",

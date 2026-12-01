@@ -50,6 +50,19 @@ test('findings sort blocking first, keep their copy and help buttons, and say wh
   assert.ok(h.indexOf('Block') < h.indexOf('Warn')); assert.match(h, /data-help="finding-team"/); assert.match(h, /data-copy="a&quot;b"/); assert.match(h, /Patrol setup/);
   assert.match(P.renderFindings([], 'done'), /No findings\./); assert.equal(P.renderFindings([], 'running'), '');
 });
+test('blocking findings are a numbered box of steps, each with its remedy, ahead of the other findings', () => {
+  const block = { code: 'team', severity: 'blocking', stage: 'patrol_datamodel', title: 'Block', fix: 'Add the team' }, warn = { code: 'w', severity: 'warning', stage: 'preflight', title: 'Warn', fix: 'Later' };
+  const h = P.renderFindings([warn, block, { ...block, title: 'Block 2' }], 'planned');
+  assert.match(h, /<div class="todo"><h3>.*2 steps need you/); assert.match(h, /then press Plan again/);
+  assert.equal(h.match(/<li class="finding blocking">/g).length, 2);
+  assert.match(h, /<div class="remedy">.*<b>What to do<\/b><p>Add the team<\/p>/);
+  assert.ok(h.indexOf('</ol></div>') < h.indexOf('<h3>Other findings</h3>')); assert.match(h, /<div class="finding warning">.*<b>Fix:<\/b> Later/);
+  const stopped = P.renderFindings([block], 'needs_attention');
+  assert.match(stopped, /1 step needs you/); assert.match(stopped, /The load has stopped\..*press Continue/); assert.doesNotMatch(stopped, /Other findings|<h3>Findings/);
+  assert.doesNotMatch(P.renderFindings([block], 'running'), /Plan again|Continue/);
+  const only = P.renderFindings([warn], 'planned');
+  assert.match(only, /<h3>Findings<\/h3>/); assert.doesNotMatch(only, /class="todo"|class="remedy"/);
+});
 test('time is read through now(), so a test can pin it', () => {
   const at = Date.parse('2026-11-13T10:05:00+00:00');
   const real = P.now; P.now = () => at;
@@ -69,9 +82,11 @@ test('run and plan-again are disabled, with the reason, while the dataset is bei
   assert.doesNotMatch(P.renderLoadTitle(base), /disabled|being extracted/);
 });
 test('a finding\'s frame is translated and its own words are shown as stored', () => {
-  const P = load({ lang: 'xx', messages: { findings: { title: 'CONSTATS', fix: 'CORRIGER', severity: { blocking: 'BLOQUANT' } }, stages: { patrol_datamodel: 'ÉTAPE2' } } });
+  const P = load({ lang: 'xx', messages: { findings: { title: 'CONSTATS', fix: 'CORRIGER', whatToDo: 'À FAIRE', severity: { blocking: 'BLOQUANT', warning: 'ALERTE' } }, stages: { patrol_datamodel: 'ÉTAPE2' } } });
   const h = P.renderFindings([{ stage: 'patrol_datamodel', code: 'team', severity: 'blocking', title: 'Create a patrol team <x>', fix: 'Add it', values: [] }], 'needs_attention');
-  assert.match(h, /<h3>CONSTATS<\/h3>/); assert.match(h, /BLOQUANT · ÉTAPE2/); assert.match(h, /<b>CORRIGER<\/b> Add it/);
+  assert.match(h, /BLOQUANT · ÉTAPE2/); assert.match(h, /<b>À FAIRE<\/b><p>Add it<\/p>/);
+  const w = P.renderFindings([{ stage: 'patrol_datamodel', code: 'x', severity: 'warning', title: 'W', fix: 'Do it' }], 'done');
+  assert.match(w, /<h3>CONSTATS<\/h3>/); assert.match(w, /<b>CORRIGER<\/b> Do it/);
   assert.match(h, /Create a patrol team &lt;x&gt;/);
 });
 test('durations use the language\'s units', () => {

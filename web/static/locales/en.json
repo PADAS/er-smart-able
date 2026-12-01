@@ -310,6 +310,13 @@
       "info": "info"
     },
     "fix": "Fix:",
+    "whatToDo": "What to do",
+    "others": "Other findings",
+    "todo_one": "1 step needs you before this load can finish",
+    "todo_other": "{{count}} steps need you before this load can finish",
+    "todoPlanned": "Do these on the EarthRanger site, then press Plan again to check them. If you load first, the load stops here until they are done.",
+    "todoStopped": "The load has stopped. Do these on the EarthRanger site, then press Continue.",
+    "todoOther": "Do these on the EarthRanger site.",
     "howToFix": "How to fix this",
     "copy": "Copy to clipboard",
     "copyPrompt": "Copy this value:",

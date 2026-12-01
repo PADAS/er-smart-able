@@ -310,6 +310,13 @@
       "info": "taarifa"
     },
     "fix": "Marekebisho:",
+    "whatToDo": "Cha kufanya",
+    "others": "Matokeo mengine ya ukaguzi",
+    "todo_one": "Hatua 1 inakusubiri kabla upakiaji huu haujakamilika",
+    "todo_other": "Hatua {{count}} zinakusubiri kabla upakiaji huu haujakamilika",
+    "todoPlanned": "Zifanye kwenye tovuti ya EarthRanger, kisha bofya Panga tena ili kuzikagua. Ukipakia kwanza, upakiaji utasimama hapa hadi zikamilike.",
+    "todoStopped": "Upakiaji umesimama. Zifanye kwenye tovuti ya EarthRanger, kisha bofya Endelea.",
+    "todoOther": "Zifanye kwenye tovuti ya EarthRanger.",
     "howToFix": "Jinsi ya kurekebisha",
     "copy": "Nakili kwenye ubao wa kunakili",
     "copyPrompt": "Nakili thamani hii:",
