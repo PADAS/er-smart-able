@@ -340,6 +340,10 @@
         "title": "Mettre les écogardes dans le groupe de sujets de la liste des écogardes",
         "fix": "Aucun groupe des écogardes n'a été indiqué pour ce chargement, ou celui qui a été indiqué est introuvable ; les sujets écogardes ne sont donc dans aucun groupe où les écogardes sont choisis. Refaites le plan du chargement en indiquant un groupe des écogardes, ou, dans l'administration Django, ouvrez Patrol configuration › member subject groups, choisissez ou créez le groupe et ajoutez-y les sujets."
       },
+      "roster_group_unconfigured": {
+        "title": "Ajouter le groupe de sujets {{group}} à la configuration des patrouilles",
+        "fix": "Les écogardes sont dans ce groupe, mais la configuration des patrouilles du site ne le mentionne pas ; EarthRanger n'accepte donc aucun d'eux comme membre de patrouille. Dans l'administration Django, ouvrez Patrol configuration › member subject groups et ajoutez le groupe. Appuyez ensuite sur Continuer."
+      },
       "permission_subject_group": {
         "title": "Ajouter les sujets au groupe de sujets {{group}}",
         "fix": "L'utilisateur du site ne peut pas modifier l'appartenance aux groupes de sujets. Accordez-lui cette autorisation et appuyez sur Continuer, ou ajoutez vous-même les sujets au groupe dans Django admin › Subject groups."

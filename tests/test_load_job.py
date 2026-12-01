@@ -787,6 +787,35 @@ def test_an_area_of_incidents_alone_is_loaded(env):
     assert load["status"] == "done" and p["patrols_total"] == 0 and (p["incidents_total"], p["incidents_done"]) == (3, 3) and p["events"] == 4
 
 
+UNCONFIGURED = {"code": "roster_group_unconfigured", "title": "Add the `Rangers` subject group to the patrol configuration",
+                "steps": ["Django admin > Patrol configuration > member subject groups: add `Rangers`."]}
+
+
+def test_incidents_alone_are_loaded_though_the_roster_group_is_not_in_the_patrol_configuration(env):
+    """An incident's observer needs a subject, not a place on the patrol roster. The same holds for a
+    date window that selects only incidents: the window acts through patrols(), which is empty here."""
+    m = WithIncidents(patrols=False, checklist=[UNCONFIGURED])
+    rc, load, _ = _run(env, "run", m, "queued")
+    (f,) = [f for f in load["findings"] if f["code"] == "roster_group_unconfigured"]
+    assert load["status"] == "done" and f["severity"] == "warning" and load["progress"]["incidents_done"] == 3
+    rc, load, _ = _run(env, "plan", WithIncidents(patrols=False, checklist=[UNCONFIGURED]), "planning")
+    assert [f["severity"] for f in load["findings"] if f["code"] == "roster_group_unconfigured"] == ["warning"]
+
+
+def test_patrols_stop_at_patrol_setup_when_the_roster_group_is_not_in_the_patrol_configuration(env):
+    m = WithIncidents(checklist=[UNCONFIGURED])
+    rc, load, _ = _run(env, "run", m, "queued")
+    (f,) = [f for f in load["findings"] if f["code"] == "roster_group_unconfigured"]
+    assert load["status"] == "needs_attention" and load["stage"] == "patrol_datamodel" and f["severity"] == "blocking"
+    assert "preflight" not in m.calls and "import_patrols" not in m.calls
+
+
+def test_the_data_model_alone_stops_for_a_roster_group_not_in_the_patrol_configuration(env):
+    m = WithIncidents(patrols=False, checklist=[UNCONFIGURED])
+    rc, load, _ = _run(env, "run", m, "queued", options=DM_ONLY)
+    assert load["status"] == "needs_attention", "a data model is loaded so a team can patrol: the roster matters whatever the history holds"
+
+
 def test_an_incident_that_failed_is_a_finding_and_the_load_needs_attention(env):
     rc, load, _ = _run(env, "run", WithIncidents(incidents_failed={INCIDENTS[1]["uuid"]: "RuntimeError: rejected"}), "queued")
     assert load["status"] == "needs_attention"

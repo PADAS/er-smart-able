@@ -19,7 +19,7 @@ CREATED_BY_RUN = frozenset({"event_types", "patrol_types", "segment_schema", "su
 CREATED_PREFIX = "Will be created by this load: "
 BLOCKING_CHECKLIST = ("enable_patrol_schemas", "permission_patrol_types", "permission_segment_schema",
                       "permission_subjects", "permission_patrol_config", "permission_subject_group", "team",
-                      "roster_group")
+                      "roster_group", "roster_group_unconfigured")
 
 EVENT_CATEGORY = re.compile(r"[A-Za-z0-9_-]{2,30}")
 
@@ -81,11 +81,12 @@ _EVENT_TYPE_VARIANTS = (("have no active event type", "unmatched"), ("match more
                         ("map to an inactive event type", "inactive"), ("exist only as configurable", "variants"))
 _TEAM_TITLE = re.compile(r"^Create the patrol team (.+)$")
 _GROUP_TITLE = re.compile(r"^Add the subjects to the `(.+)` subject group$")
+_UNCONFIGURED_TITLE = re.compile(r"^Add the `(.+)` subject group to the patrol configuration$")
 _LEG_DAYS = re.compile(r"\((\d+) leg days")
 _ZONE_INFERRED = re.compile(r"timezone (\S+) was inferred")
 
 FINDING_KEYS = frozenset(
-    ["checklist.team", "checklist.permission_subject_group"] + [f"checklist.{c}" for c in _CHECKLIST_PLAIN]
+    ["checklist.team", "checklist.permission_subject_group", "checklist.roster_group_unconfigured"] + [f"checklist.{c}" for c in _CHECKLIST_PLAIN]
     + [f"preflight.{c}" for c in _PREFLIGHT_COUNTED] + ["preflight.leg_span", "preflight.timezone"]
     + ["preflight.inactive_members.retired", "preflight.inactive_members.stranded"]
     + [f"preflight.event_types.{v}" for _, v in _EVENT_TYPE_VARIANTS]
@@ -108,6 +109,9 @@ def _checklist_key(item: dict) -> tuple:
     if code == "permission_subject_group":
         m = _GROUP_TITLE.match(title)
         return ("checklist.permission_subject_group", {"group": m.group(1)}) if m else (None, {})
+    if code == "roster_group_unconfigured":
+        m = _UNCONFIGURED_TITLE.match(title)
+        return ("checklist.roster_group_unconfigured", {"group": m.group(1)}) if m else (None, {})
     return None, {}
 
 
@@ -141,7 +145,8 @@ _PLACEHOLDER = re.compile(r"<.*>")
 
 def _not_a_value(v: str) -> bool:
     return v.startswith("er-smart-sync") or v.startswith("--") or bool(_PLACEHOLDER.fullmatch(v))
-VALUE_LABEL = {"team": "Team name", "permission_subject_group": "Subject group", "station_names": "Station name",
+VALUE_LABEL = {"team": "Team name", "permission_subject_group": "Subject group",
+               "roster_group_unconfigured": "Subject group", "station_names": "Station name",
                "enable_patrol_schemas": "Feature"}   # roster_group quotes only an example name: no value
 _TEAM_EXAMPLE = re.compile(r"^(.*) \((?:missing|inactive), \d+ patrols?\)$")
 
@@ -174,11 +179,18 @@ def preflight_values(f: dict) -> list:
     return [{"label": "Team name", "value": n, "label_key": "team_name"} for n in names]
 
 
-def from_checklist(items: list) -> list:
+# What only a load's patrols need. A load that selects none (an area of incidents alone, or a date
+# window that holds only incidents) is not stopped for it: an incident's observer needs a subject,
+# not a place on the patrol roster.
+PATROLS_ONLY_CHECKLIST = frozenset({"roster_group_unconfigured"})
+
+
+def from_checklist(items: list, *, has_patrols: bool = True) -> list:
     out = []
     for i in items:
         key, params = _checklist_key(i)
-        out.append(finding("patrol_datamodel", i["code"], "blocking" if i["code"] in BLOCKING_CHECKLIST else "warning",
+        blocking = i["code"] in BLOCKING_CHECKLIST and (has_patrols or i["code"] not in PATROLS_ONLY_CHECKLIST)
+        out.append(finding("patrol_datamodel", i["code"], "blocking" if blocking else "warning",
                            i["title"], fix="\n".join(i.get("steps") or []), values=checklist_values(i), key=key, params=params))
     return out
 

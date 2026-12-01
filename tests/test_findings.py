@@ -181,9 +181,15 @@ def test_every_finding_names_its_message_and_the_values_it_uses(findings):
     cl = findings.from_checklist([
         {"code": "team", "title": "Create the patrol team Alpha Team", "steps": ["add a team with display `Alpha Team`."]},
         {"code": "permission_subject_group", "title": "Add the subjects to the `Rangers` subject group", "steps": []},
-        {"code": "roster_group", "title": "Put the ranger subjects in the patrol roster subject group", "steps": []}])
+        {"code": "roster_group", "title": "Put the ranger subjects in the patrol roster subject group", "steps": []},
+        {"code": "roster_group_unconfigured", "title": "Add the `R05 Rangers` subject group to the patrol configuration",
+         "steps": ["Django admin > Patrol configuration > member subject groups: add `R05 Rangers`.", "Until the group is listed there, the preflight reports them as not on the roster."]}])
     assert [(f["key"], f["params"]) for f in cl] == [("checklist.team", {"name": "Alpha Team"}),
-        ("checklist.permission_subject_group", {"group": "Rangers"}), ("checklist.roster_group", {})]
+        ("checklist.permission_subject_group", {"group": "Rangers"}), ("checklist.roster_group", {}),
+        ("checklist.roster_group_unconfigured", {"group": "R05 Rangers"})]
+    assert cl[3]["severity"] == "blocking", "the load would stop at the preflight anyway, with a less direct message"
+    assert cl[3]["values"] == [{"label": "Subject group", "value": "R05 Rangers", "label_key": "subject_group"}]
+
     assert cl[0]["values"] == [{"label": "Team name", "value": "Alpha Team", "label_key": "team_name"}]
     assert cl[0]["title"] == "Create the patrol team Alpha Team", "the stored English is untouched"
     pre = findings.from_preflight({"blocking": [PRE("patrol_types", "blocking", "2 patrol type(s) the legs need are missing or inactive")],
@@ -205,6 +211,15 @@ def test_the_four_event_type_findings_are_told_apart(findings, level, message, k
     assert findings.from_preflight({"blocking": [PRE("event_types", level, message)]})[0]["key"] == key
 
 
+def test_a_load_with_no_patrols_is_not_stopped_for_what_only_patrols_need(findings):
+    items = [{"code": "roster_group_unconfigured", "title": "Add the `Rangers` subject group to the patrol configuration", "steps": []},
+             {"code": "team", "title": "Create the patrol team Alpha", "steps": []}]
+    assert [f["severity"] for f in findings.from_checklist(items)] == ["blocking", "blocking"]
+    quiet = findings.from_checklist(items, has_patrols=False)
+    assert [f["severity"] for f in quiet] == ["warning", "blocking"], "only the roster's place in the configuration is the patrols' alone"
+    assert quiet[0]["key"] == "checklist.roster_group_unconfigured" and quiet[0]["params"] == {"group": "Rangers"}
+
+
 def test_retired_and_stranded_members_are_told_apart(findings):
     f = findings.from_preflight({"warnings": [PRE("inactive_members", "warning", "2 patrol member(s) are retired (inactive subjects)")],
                                  "blocking": [PRE("inactive_members", "blocking", "1 retired member(s) are in no configured member group, so reactivating them would still leave them off the roster", count=1)]})
@@ -224,7 +239,7 @@ def test_a_finding_the_rules_do_not_recognise_has_no_key(findings):
 def test_every_key_the_module_can_emit_is_listed(findings):
     assert {"checklist.team", "preflight.event_types.unmatched", "preflight.inactive_members.stranded", "import.patrols_failed",
             "datamodel.site_token_rejected"} <= findings.FINDING_KEYS
-    assert "preflight.check_failed" not in findings.FINDING_KEYS and len(findings.FINDING_KEYS) == 36
+    assert "preflight.check_failed" not in findings.FINDING_KEYS and len(findings.FINDING_KEYS) == 37
 
 
 def test_a_plans_findings_for_what_the_run_creates_say_so(findings):
@@ -257,8 +272,9 @@ def test_every_key_has_an_english_title_and_fix_and_no_message_is_left_over(find
 
 
 def test_every_key_a_rule_assigns_is_one_the_module_lists(findings):
-    cl = findings.from_checklist([{"code": c, "title": {"team": "Create the patrol team A", "permission_subject_group": "Add the subjects to the `A`b` subject group"}.get(c, "x"), "steps": []}
-                                  for c in ("team", "permission_subject_group", *findings._CHECKLIST_PLAIN)])
+    cl = findings.from_checklist([{"code": c, "title": {"team": "Create the patrol team A", "permission_subject_group": "Add the subjects to the `A`b` subject group",
+                                                                 "roster_group_unconfigured": "Add the `A` subject group to the patrol configuration"}.get(c, "x"), "steps": []}
+                                  for c in ("team", "permission_subject_group", "roster_group_unconfigured", *findings._CHECKLIST_PLAIN)])
     pre = findings.from_preflight({"blocking": [PRE(c, "blocking", "x") for c in findings._PREFLIGHT_COUNTED]
                                    + [PRE("event_types", "blocking", phrase) for phrase, _ in findings._EVENT_TYPE_VARIANTS]
                                    + [PRE("inactive_members", "blocking", "x"), PRE("leg_span", "warning", "x (3 leg days as stored)")],

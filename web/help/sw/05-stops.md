@@ -16,6 +16,10 @@ Doria za SMART zinataja timu; API ya EarthRanger haiwezi kuunda timu. Kwenye usi
 
 Hakuna kundi la orodha ya askari lililotajwa uingizaji ulipoundwa, kwa hiyo wahusika askari waliundwa lakini hawakuwekwa kwenye kundi ambamo askari wanachaguliwa. Panga uingizaji tena ukitaja kundi, jambo linaloruhusu utekelezaji kuwaongeza, au kwenye usimamizi wa Django fungua **Patrol configuration › member subject groups**, chagua au unda kundi, kisha ongeza wahusika.
 
+### Ongeza kundi la orodha ya askari kwenye usanidi wa doria {#finding-roster_group_unconfigured}
+
+Utekelezaji uliwaweka askari kwenye kundi lililotajwa kwa uingizaji, lakini usanidi wa doria wa tovuti haulitaji kundi hilo miongoni mwa makundi yake ya wahusika washiriki. EarthRanger humkubali mhusika kama mshiriki wa doria ikiwa tu anatoka kwenye kundi lililotajwa, au kundi lililo ndani ya kundi lililotajwa. Kwenye usimamizi wa Django, fungua **Patrol configuration › member subject groups** na uongeze kundi; jina lake linaonyeshwa pamoja na kitufe cha kunakili. Kisha bonyeza **Endelea**. Lisipofanyika, uingizaji unasimama baadaye ukiripoti kwamba hakuna mshiriki wa doria aliye kwenye orodha.
+
 ### Ongeza wahusika kwenye kundi la wahusika {#finding-permission_subject_group}
 
 Kundi la orodha ya askari lipo lakini mtumiaji wa tovuti hawezi kubadilisha uanachama wa makundi ya wahusika. Mpe mtumiaji ruhusa hiyo kisha bonyeza **Endelea**, au ongeza wahusika kwenye kundi wewe mwenyewe kwenye **Django admin › Subject groups**. Jina la kundi linaonyeshwa pamoja na kitufe cha kunakili.

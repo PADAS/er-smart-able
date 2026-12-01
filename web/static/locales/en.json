@@ -340,6 +340,10 @@
         "title": "Put the rangers in the roster subject group",
         "fix": "No roster group was named for this load, or the one named was not found, so the ranger subjects are in no group rangers are picked from. Plan the load again with a roster group, or in Django admin open Patrol configuration › member subject groups, choose or create the group, and add the subjects."
       },
+      "roster_group_unconfigured": {
+        "title": "Add the subject group {{group}} to the patrol configuration",
+        "fix": "The rangers are in this group, but the site's patrol configuration does not list it, so EarthRanger accepts none of them as patrol members. In Django admin, open Patrol configuration › member subject groups and add the group. Then press Continue."
+      },
       "permission_subject_group": {
         "title": "Add the subjects to the subject group {{group}}",
         "fix": "The site user cannot change subject-group membership. Grant the user that permission and press Continue, or add the subjects to the group yourself in Django admin › Subject groups."

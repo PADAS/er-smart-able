@@ -14,6 +14,10 @@ SMART patrols name a team; EarthRanger's API cannot create teams. In Django admi
 
 No roster group was given when the load was created, so the ranger subjects were created but not put in the group rangers are picked from. Either plan the load again with a roster group named, which lets the run add them, or in Django admin open **Patrol configuration › member subject groups**, choose or create the group, and add the subjects.
 
+### Add the roster subject group to the patrol configuration {#finding-roster_group_unconfigured}
+
+The run put the rangers in the roster group named for the load, but the site's patrol configuration does not list that group among its member subject groups. EarthRanger accepts a subject as a patrol member only from a listed group, or from a group nested under one. In Django admin, open **Patrol configuration › member subject groups** and add the group; its name is shown with a copy button. Then Continue. Left undone, the load stops later with every patrol member reported as not on the roster.
+
 ### Add the subjects to the subject group {#finding-permission_subject_group}
 
 The roster group exists but the site user cannot change subject-group membership. Either grant the user that permission and Continue, or add the subjects to the group yourself in **Django admin › Subject groups**. The group name is shown with a copy button.

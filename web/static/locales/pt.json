@@ -340,6 +340,10 @@
         "title": "Colocar os guarda-parques no grupo de sujeitos da lista de guarda-parques",
         "fix": "Nenhum grupo de guarda-parques foi informado para esta carga, ou o grupo informado não foi encontrado, então os sujeitos guarda-parques não estão em nenhum grupo do qual os guarda-parques são escolhidos. Planeje a carga de novo informando um grupo de guarda-parques, ou na administração do Django abra Patrol configuration › member subject groups, escolha ou crie o grupo e adicione os sujeitos."
       },
+      "roster_group_unconfigured": {
+        "title": "Adicionar o grupo de sujeitos {{group}} à configuração de patrulhas",
+        "fix": "Os guarda-parques estão neste grupo, mas a configuração de patrulhas do site não o inclui, então o EarthRanger não aceita nenhum deles como membro de patrulha. Na administração do Django, abra Patrol configuration › member subject groups e adicione o grupo. Depois pressione Continuar."
+      },
       "permission_subject_group": {
         "title": "Adicionar os sujeitos ao grupo de sujeitos {{group}}",
         "fix": "O usuário do site não pode alterar a participação em grupos de sujeitos. Conceda essa permissão a ele e pressione Continuar, ou adicione você mesmo os sujeitos ao grupo em Django admin › Subject groups."

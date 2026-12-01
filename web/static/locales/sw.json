@@ -340,6 +340,10 @@
         "title": "Waweke askari kwenye kundi la wahusika la orodha ya askari",
         "fix": "Hakuna kundi la askari lililotajwa kwa uingizaji huu, au lililotajwa halikupatikana, kwa hiyo wahusika askari hawamo kwenye kundi lolote ambamo askari wanachaguliwa. Panga uingizaji tena ukitaja kundi la askari, au kwenye usimamizi wa Django fungua Patrol configuration › member subject groups, chagua au unda kundi, kisha ongeza wahusika."
       },
+      "roster_group_unconfigured": {
+        "title": "Ongeza kundi la wahusika {{group}} kwenye usanidi wa doria",
+        "fix": "Askari wamo kwenye kundi hili, lakini usanidi wa doria wa tovuti haulitaji, kwa hiyo EarthRanger haimkubali yeyote kati yao kama mshiriki wa doria. Kwenye usimamizi wa Django, fungua Patrol configuration › member subject groups na uongeze kundi. Kisha bonyeza Endelea."
+      },
       "permission_subject_group": {
         "title": "Ongeza wahusika kwenye kundi la wahusika {{group}}",
         "fix": "Mtumiaji wa tovuti hawezi kubadilisha uanachama wa makundi ya wahusika. Mpe mtumiaji ruhusa hiyo kisha bonyeza Endelea, au ongeza wahusika kwenye kundi wewe mwenyewe kwenye Django admin › Subject groups."

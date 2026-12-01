@@ -16,6 +16,10 @@ Las patrullas de SMART nombran un equipo; la API de EarthRanger no puede crear e
 
 No se indicó un grupo para la lista de guardaparques al crear la carga, así que los sujetos guardaparques se crearon pero no se pusieron en el grupo del que se eligen los guardaparques. Planifique de nuevo la carga indicando un grupo, lo que permite a la ejecución añadirlos, o bien, en la administración de Django, abra **Patrol configuration › member subject groups**, elija o cree el grupo y añada los sujetos.
 
+### Agregar el grupo de la lista de guardaparques a la configuración de patrullas {#finding-roster_group_unconfigured}
+
+La ejecución puso a los guardaparques en el grupo indicado para la carga, pero la configuración de patrullas del sitio no incluye ese grupo entre sus grupos de sujetos miembros. EarthRanger solo acepta un sujeto como miembro de patrulla si viene de un grupo incluido, o de un grupo anidado en uno incluido. En la administración de Django, abra **Patrol configuration › member subject groups** y añada el grupo; su nombre se muestra con un botón de copiar. Luego haga clic en **Continuar**. Si no se hace, la carga se detiene más adelante indicando que ningún miembro de patrulla está en la lista.
+
 ### Añadir los sujetos al grupo de sujetos {#finding-permission_subject_group}
 
 El grupo de la lista de guardaparques existe, pero el usuario del sitio no puede cambiar la pertenencia a grupos de sujetos. Conceda ese permiso al usuario y haga clic en **Continuar**, o añada usted mismo los sujetos al grupo en **Django admin › Subject groups**. El nombre del grupo se muestra con un botón de copiar.
