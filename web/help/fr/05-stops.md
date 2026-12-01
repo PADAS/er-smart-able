@@ -16,6 +16,10 @@ Les patrouilles SMART nomment une équipe ; l'API d'EarthRanger ne peut pas cré
 
 Aucun groupe n'a été indiqué pour la liste des écogardes à la création du chargement ; les sujets écogardes ont donc été créés mais pas placés dans le groupe où les écogardes sont choisis. Soit refaites le plan du chargement en nommant un groupe, ce qui permet à l'exécution de les ajouter, soit, dans l'administration Django, ouvrez **Patrol configuration › member subject groups**, choisissez ou créez le groupe, et ajoutez-y les sujets.
 
+### Ajouter le groupe de la liste des écogardes à la configuration des patrouilles {#finding-roster_group_unconfigured}
+
+L'exécution a placé les écogardes dans le groupe indiqué pour le chargement, mais la configuration des patrouilles du site ne mentionne pas ce groupe parmi ses groupes de sujets membres. EarthRanger n'accepte un sujet comme membre de patrouille que s'il vient d'un groupe mentionné, ou d'un groupe imbriqué dans un tel groupe. Dans l'administration Django, ouvrez **Patrol configuration › member subject groups** et ajoutez le groupe ; son nom est affiché avec un bouton de copie. Appuyez ensuite sur **Continuer**. Sinon, le chargement s'arrête plus tard en signalant que tous les membres de patrouille sont hors de la liste.
+
 ### Ajouter les sujets au groupe de sujets {#finding-permission_subject_group}
 
 Le groupe de la liste des écogardes existe, mais l'utilisateur du site ne peut pas modifier l'appartenance aux groupes de sujets. Soit accordez cette autorisation à l'utilisateur et appuyez sur **Continuer**, soit ajoutez vous-même les sujets au groupe dans **Django admin › Subject groups**. Le nom du groupe est affiché avec un bouton de copie.
