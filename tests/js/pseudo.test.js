@@ -127,6 +127,7 @@ const CALLS = {
     // support view: every tab, with the line and no controls
     ...['overview', 'loads', 'backup'].map(tab => [{ ...ownDs, mine: false, access: 'support', owner_email: 'owner@example.org', upload: { present: true, expires_at: '2099-01-01T00:00:00+00:00' } }, tab, { loads: LOADS }])],
   renderLoadTitle: LOADS.map(l => [l]).concat([[{ ...LOADS[0], findings: FINDINGS.slice(0, 2) }], [{ ...LOADS[0], held: true }], [{ ...LOADS[0], status: 'planned', findings: [] }]]),
+  renderFinding: FINDINGS.concat(KEYED).map(f => [f]),
   renderFindings: [[FINDINGS, 'planned'], [KEYED, 'needs_attention'], [[], 'done'], [[], 'running'], [undefined, 'planned']],
   renderProgress: LOADS.flatMap(l => [[l, true], [l, false]]),
   renderLoadPage: LOADS.flatMap(l => [[l, true], [l, false]]).concat(LOADS.map(l => [{ ...l, access: 'support' }, false])),

@@ -424,17 +424,29 @@ function findingText(f) {
   if (f.created_by_run) title = T('findings.createdByRun', {}, { title: title });
   return { title: title, fix: fix, translated: true };
 }
+// One finding. A blocking one is a step for the reader to do, so its remedy is the bubble under its name, at reading size.
+function renderFinding(f) {
+  const w = findingText(f), step = f.severity === 'blocking';
+  const severity = hasMessage('findings.severity.' + f.severity) ? t('findings.severity.' + f.severity) : f.severity;
+  const stage = hasMessage('stages.' + f.stage) ? t('stages.' + f.stage) : f.stage;
+  const fix = !w.fix ? '' : step ? '<div class="remedy"><span class="mi" aria-hidden="true">build</span><div><b>' + T('findings.whatToDo') + '</b><p>' + w.fix + '</p></div></div>'
+    : '<div class="tiny"><b>' + T('findings.fix') + '</b> ' + w.fix + '</div>';
+  return '<' + (step ? 'li' : 'div') + ' class="finding ' + esc(f.severity) + '"><b>' + w.title + '</b> <button class="help" data-help="finding-' + esc(f.code) + '" title="' + T('findings.howToFix') + '"><span class="mi" aria-hidden="true">help</span></button> <span class="tiny">' + esc(severity) + ' · ' + esc(stage) + (f.affected && f.affected.count ? ' · ' + tn('units.patrols', f.affected.count) : '') + '</span>' +
+    ((f.values || []).length ? '<div class="values">' + f.values.map(v => '<span class="value"><span class="tiny">' + (v.label_key && hasMessage('findings.valueLabel.' + v.label_key) ? T('findings.valueLabel.' + v.label_key) : esc(v.label)) + '</span><code>' + esc(v.value) + '</code><button class="ghost" data-copy="' + esc(v.value) + '" title="' + T('findings.copy') + '"><span class="mi" aria-hidden="true">content_copy</span></button></span>').join('') + '</div>' : '') +
+    (f.detail ? '<pre>' + esc(f.detail) + '</pre>' : '') + fix +
+    // the stored English keeps what the translated sentence leaves out (a team's members, how many patrols name it)
+    (w.translated ? '<details class="original" lang="en"><summary>' + T('findings.original') + '</summary><div class="tiny"><b>' + esc(f.title) + '</b></div>' + (f.fix ? '<pre>' + esc(f.fix) + '</pre>' : '') + '</details>' : '') +
+    '</' + (step ? 'li' : 'div') + '>';
+}
+// The blocking findings come first, in a box of their own: they are what the reader has to do, numbered,
+// with a line that says when (before loading, or now that the load has stopped). The rest follow as a list.
 function renderFindings(findings, status) {
   const fs = (findings || []).slice().sort((a, b) => (FINDING_RANK[a.severity] ?? 1) - (FINDING_RANK[b.severity] ?? 1));
   if (!fs.length) return ['planned', 'done'].includes(status) ? '<p class="muted tiny">' + T('findings.none') + '</p>' : '';
-  const severity = f => hasMessage('findings.severity.' + f.severity) ? t('findings.severity.' + f.severity) : f.severity;
-  const stage = f => hasMessage('stages.' + f.stage) ? t('stages.' + f.stage) : f.stage;
-  return '<h3>' + T('findings.title') + '</h3>' + fs.map(f => { const w = findingText(f); return '<div class="finding ' + esc(f.severity) + '"><b>' + w.title + '</b> <button class="help" data-help="finding-' + esc(f.code) + '" title="' + T('findings.howToFix') + '"><span class="mi" aria-hidden="true">help</span></button> <span class="tiny">' + esc(severity(f)) + ' · ' + esc(stage(f)) + (f.affected && f.affected.count ? ' · ' + tn('units.patrols', f.affected.count) : '') + '</span>' +
-    ((f.values || []).length ? '<div class="values">' + f.values.map(v => '<span class="value"><span class="tiny">' + (v.label_key && hasMessage('findings.valueLabel.' + v.label_key) ? T('findings.valueLabel.' + v.label_key) : esc(v.label)) + '</span><code>' + esc(v.value) + '</code><button class="ghost" data-copy="' + esc(v.value) + '" title="' + T('findings.copy') + '"><span class="mi" aria-hidden="true">content_copy</span></button></span>').join('') + '</div>' : '') +
-    (f.detail ? '<pre>' + esc(f.detail) + '</pre>' : '') + (w.fix ? '<div class="tiny"><b>' + T('findings.fix') + '</b> ' + w.fix + '</div>' : '') +
-    // the stored English keeps what the translated sentence leaves out (a team's members, how many patrols name it)
-    (w.translated ? '<details class="original" lang="en"><summary>' + T('findings.original') + '</summary><div class="tiny"><b>' + esc(f.title) + '</b></div>' + (f.fix ? '<pre>' + esc(f.fix) + '</pre>' : '') + '</details>' : '') +
-    '</div>'; }).join('');
+  const steps = fs.filter(f => f.severity === 'blocking'), rest = fs.filter(f => f.severity !== 'blocking');
+  const lead = status === 'planned' ? T('findings.todoPlanned') : status === 'needs_attention' ? T('findings.todoStopped') : T('findings.todoOther');
+  return (steps.length ? '<div class="todo"><h3><span class="mi" aria-hidden="true">pending_actions</span>' + tn('findings.todo', steps.length) + '</h3><p>' + lead + '</p><ol>' + steps.map(renderFinding).join('') + '</ol></div>' : '') +
+    (rest.length ? '<h3>' + T(steps.length ? 'findings.others' : 'findings.title') + '</h3>' + rest.map(renderFinding).join('') : '');
 }
 
 // the progress bar and import summary, the log (open while the load is active) and the load's files
