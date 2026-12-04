@@ -111,12 +111,12 @@ def test_a_stranger_still_gets_404(client, tmp_path):
         assert c.get(path, headers=OTHER).status_code == 404, path
 
 
-def test_a_reader_does_not_get_the_log(client, tmp_path):
+def test_a_reader_gets_the_log(client, tmp_path):
     app, c = client
     ids = seed(app, tmp_path)
     assert c.post(f"/api/datasets/{ids['ds']}/share", json={"email": "other@earthranger.com"}).status_code == 200
     d = c.get(f"/api/datasets/{ids['ds']}", headers=OTHER).json()
-    assert d["access"] == "shared" and "log_tail" not in d
+    assert d["access"] == "shared" and d["log_tail"] == "extract log"
 
 
 def test_support_keeps_owner_and_reader_rights(client, tmp_path):
