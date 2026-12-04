@@ -338,8 +338,9 @@ def get_dataset(id: str, user=Depends(current_user)):   # a plain def: the looku
     # storage lookup, so on this page only, not for every dataset in the list)
     out["upload"] = {"present": bool(upload_object(doc)) and get_store().upload_exists(id, upload_object(doc)),
                      "expires_at": upload_expires_at(doc), "deleted_at": doc.get("upload_deleted_at")}
-    if out["access"] in ("owner", "support"):
-        out["log_tail"] = doc.get("log_tail")
+    # everyone who reaches the page reads the log: a reader asked to help with a failed extraction needs
+    # it, and reads a load's log already
+    out["log_tail"] = doc.get("log_tail")
     return out
 
 
