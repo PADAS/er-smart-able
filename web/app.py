@@ -14,6 +14,7 @@ Routes:
   PUT  /api/datasets/{id}/upload    (local backend only; GCS takes signed PUTs)
   POST /api/datasets/{id}/extract   start the extraction job
   GET  /api/datasets/{id}     status, counts, log tail
+  GET  /api/datasets/{id}/upload/download   the uploaded backup, to its owner and readers
   DELETE /api/datasets/{id}   owner only
   POST /api/datasets/{id}/share {email};  DELETE /api/datasets/{id}/share/{email}
   GET  /api/sites             sites (EarthRanger targets) the user owns or is shared on; ?all=1 as above
@@ -342,6 +343,23 @@ def get_dataset(id: str, user=Depends(current_user)):   # a plain def: the looku
     # it, and reads a load's log already
     out["log_tail"] = doc.get("log_tail")
     return out
+
+
+@app.get("/api/datasets/{id}/upload/download")
+def download_upload(id: str, user=Depends(current_user)):   # a plain def: the storage calls are off the event loop
+    """The backup as it was uploaded, for the owner and the people the dataset is shared with. Not for
+    the support view: it holds the whole SMART database, more than the extracted data the page shows."""
+    doc = _load(id, user)
+    store, obj = get_store(), upload_object(doc)
+    if not obj or doc.get("upload_deleted_at") or not store.upload_exists(id, obj):
+        raise ApiError(404, "upload_gone", "The uploaded backup is no longer stored")
+    name = doc.get("source_name") or obj
+    if not is_owner(doc, user):   # a copy of the owner's backup has left the app: on record, like a support view
+        _support_log.info("backup_download user=%s id=%s owner=%s", user["email"], id, doc.get("owner_email") or "")
+    url = store.upload_download_url(id, obj, name)
+    if url:
+        return RedirectResponse(url, status_code=302, headers={"Cache-Control": "no-store"})
+    return FileResponse(store.upload_path(id, obj), filename=name, media_type="application/zip")
 
 
 @app.delete("/api/datasets/{id}/upload")

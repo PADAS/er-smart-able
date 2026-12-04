@@ -281,3 +281,27 @@ def test_the_record_names_a_load_file_one_way_however_it_is_asked_for(client, tm
         for name in ("plan.json", "%5Cplan.json", ".%5Cplan.json"):
             assert c.get(f"/api/loads/{ids['load']}/files/{name}", headers=SUP).status_code == 200
     assert [m.split()[3] for m in records(caplog)] == [f"id={ids['load']}/plan.json"]
+
+
+def test_the_backup_downloads_to_its_owner_and_readers_and_not_to_support(client, tmp_path):
+    app, c = client
+    ids = seed(app, tmp_path)
+    path = f"/api/datasets/{ids['ds']}/upload/download"
+    r = c.get(path)
+    assert r.status_code == 200 and r.content == b"zip" and 'filename="backup.zip"' in r.headers["content-disposition"]
+    assert c.get(path, headers=SUP).status_code == 404   # looking is not taking a copy of the whole database
+    assert c.get(path, headers=OTHER).status_code == 404
+    assert c.post(f"/api/datasets/{ids['ds']}/share", json={"email": "other@earthranger.com"}).status_code == 200
+    assert c.get(path, headers=OTHER).content == b"zip"
+
+
+def test_a_readers_download_of_the_backup_is_recorded_and_the_owners_is_not(client, tmp_path, caplog):
+    app, c = client
+    ids = seed(app, tmp_path)
+    path = f"/api/datasets/{ids['ds']}/upload/download"
+    c.post(f"/api/datasets/{ids['ds']}/share", json={"email": "other@earthranger.com"})
+    with caplog.at_level("INFO", logger="support"):
+        c.get(path)
+        assert "backup_download" not in caplog.text
+        c.get(path, headers=OTHER)
+    assert f"backup_download user=other@earthranger.com id={ids['ds']}" in caplog.text

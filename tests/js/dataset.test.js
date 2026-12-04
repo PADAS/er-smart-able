@@ -201,6 +201,14 @@ test('a tab the bar offers is a tab the route opens: Backup on a dataset that fa
   assert.match(src, /if \(!tabAllowed\(d, tab\)\) \{ tab = 'overview';/, 'the route asks the same question as the sidebar');
   assert.doesNotMatch(src, /hasLoadTabs\(/, 'and no second rule of its own');
 });
+test('the backup panel offers the download to the owner and a reader while the backup is stored, never in support view', () => {
+  const P = at(load()), here = { present: true, expires_at: null };
+  assert.match(P.backupPanel({ ...own, access: 'owner', upload: here }), /<a id="downloadBackup" href="\/api\/datasets\/a1\/upload\/download" download>.*Download the backup<\/a>/);
+  assert.match(P.backupPanel({ ...own, mine: false, access: 'shared', upload: here }), /downloadBackup/);
+  assert.doesNotMatch(P.backupPanel({ ...own, mine: false, access: 'support', upload: here }), /downloadBackup/);
+  assert.doesNotMatch(P.backupPanel({ ...own, access: 'owner', upload: { present: false } }), /downloadBackup/);
+});
+
 // ---- support view: support staff may open any dataset and are drawn nothing that changes it
 const viewed = { ...d, mine: false, access: 'support', owner_email: 'owner@example.org', upload: { present: true, expires_at: '2099-01-01T00:00:00+00:00' } };
 test('a dataset in support view says so and draws no controls, on every tab', () => {

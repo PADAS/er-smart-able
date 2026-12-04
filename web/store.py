@@ -456,6 +456,10 @@ class LocalStore:
     def upload_path(self, id: str, filename: str) -> Path:
         return self._p(id) / "upload" / Path(filename).name
 
+    def upload_download_url(self, id: str, filename: str, as_name: str):
+        """None: the backup is a local file, which the app serves itself (upload_path)."""
+        return None
+
     def upload_exists(self, id: str, filename: str) -> bool:
         p = self.upload_path(id, filename)
         return p.is_file() and p.stat().st_size > 0
@@ -880,6 +884,16 @@ class GcpStore:
         url = blob.generate_signed_url(version="v4", expiration=timedelta(hours=6), method="PUT",
                                        content_type=ct, **self._signer())
         return {"method": "PUT", "url": url, "headers": {"Content-Type": ct}}
+
+    def upload_download_url(self, id: str, filename: str, as_name: str):
+        """A link the browser fetches the backup from, straight from storage: a backup can be several
+        gigabytes, more than the service is to stream. Good for a few minutes, enough to start the download."""
+        import re
+        from datetime import timedelta
+        blob = self.bucket.blob(f"datasets/{id}/upload/{Path(filename).name}")
+        safe = re.sub(r"[^A-Za-z0-9._ -]", "_", Path(as_name or filename).name) or "backup.zip"
+        return blob.generate_signed_url(version="v4", expiration=timedelta(minutes=5), method="GET",
+                                        response_disposition=f'attachment; filename="{safe}"', **self._signer())
 
     def upload_exists(self, id: str, filename: str) -> bool:
         return self.bucket.blob(f"datasets/{id}/upload/{Path(filename).name}").exists()

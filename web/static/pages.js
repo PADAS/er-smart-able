@@ -292,6 +292,8 @@ function backupPanel(d) {
     '<p><span class="tiny">' + esc(d.source_name) + (d.source_size ? ' · ' + esc(fmtBytes(d.source_size)) : '') + '</span></p>' +
     '<p>' + state + (u.present ? '' : ' ' + T('backup.reupload')) + '</p>' +
     '<p class="tiny">' + T('backup.extractedStays') + '</p>' +
+    // the owner and the people it is shared with take a copy of it while it is stored; the support view does not
+    (u.present && d.access !== 'support' ? '<p><a id="downloadBackup" href="/api/datasets/' + esc(d.id) + '/upload/download" download><span class="mi" aria-hidden="true">download</span>' + T('backup.download') + '</a></p>' : '') +
     // the owner uploads it again: the same backup once it has gone, or a newer one in place of the one stored
     (d.mine ? '<div class="row"><button id="reuploadBtn"' + (d.extract_held ? ' disabled' : '') + '><span class="mi" aria-hidden="true">upload</span>' + T(u.present ? 'backup.replace' : 'backup.uploadAgain') + '</button>' +
       (u.present ? '<button id="deleteBackupBtn" class="danger"' + (d.extract_held ? ' disabled' : '') + '><span class="mi" aria-hidden="true">delete</span>' + T('backup.deleteNow') + '</button>' : '') + '</div>' : '') +
