@@ -465,3 +465,34 @@ def test_the_cloud_store_takes_removed_files_off_the_list_without_writing_the_li
     assert "ArrayRemove" in body
     sweep = (ROOT / "web" / "app.py").read_text(); sweep = sweep[sweep.index("def _sweep_uploads"):]; sweep = sweep[:sweep.index("\n\n\n")]
     assert "forget_dropped" in sweep and "dropped_objects=" not in sweep
+
+
+def test_a_backup_that_has_gone_is_not_downloaded(tmp_path, monkeypatch):
+    app, c = make(tmp_path, monkeypatch)
+    gone = dataset(app.get_store(), upload=False)
+    r = c.get(f"/api/datasets/{gone}/upload/download")
+    assert r.status_code == 404 and r.json()["code"] == "upload_gone"
+    id = dataset(app.get_store())
+    assert c.delete(f"/api/datasets/{id}/upload").status_code == 200
+    assert c.get(f"/api/datasets/{id}/upload/download").status_code == 404
+
+
+def test_the_cloud_store_signs_a_short_download_link_under_the_name_shown():
+    sys.path.insert(0, str(ROOT / "web"))
+    from store import GcpStore
+    asked = {}
+
+    class Blob:
+        def generate_signed_url(self, **kw):
+            asked.update(kw); return "https://storage.example/signed"
+
+    class Bucket:
+        def blob(self, name):
+            asked["object"] = name; return Blob()
+
+    s = GcpStore.__new__(GcpStore)
+    s.bucket = Bucket(); s._signer = lambda: {}
+    assert s.upload_download_url("d1", "up-2.zip", 'SMART "x"\n.bak.zip') == "https://storage.example/signed"
+    assert asked["object"] == "datasets/d1/upload/up-2.zip" and asked["method"] == "GET"
+    assert asked["expiration"].total_seconds() == 300
+    assert asked["response_disposition"] == 'attachment; filename="SMART _x__.bak.zip"'
