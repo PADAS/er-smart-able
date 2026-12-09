@@ -222,7 +222,7 @@ def read_upload(zip_path: Path) -> ModelUpload:
     try:
         with zipfile.ZipFile(zip_path) as z:
             if is_backup(i.filename for i in z.infolist()):
-                raise ModelRefusal("This zip is a SMART backup, not a set of data model files. Upload it as a backup.")
+                raise ModelRefusal("This zip is a SMART backup, not a set of data model files. Upload it as a backup, in a new dataset.")
             found: List[tuple] = []
             ignored: List[str] = []
             _collect(z, "", 0, found, ignored, [0])

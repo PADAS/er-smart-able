@@ -126,7 +126,7 @@ def test_refusals_by_content(tmp_path):
         "other.xml": {"dm.xml": dm_xml(), "other.xml": "<Other/>"},
         "Same": {"dm.xml": dm_xml(), "a.xml": cm_xml("Same"), "b.xml": cm_xml("same ")},
         "missing_cat": {"dm.xml": dm_xml(), "a.xml": cm_xml("Form A", cat="missing_cat")},
-        "Upload it as a backup": {"service.properties": "x", "seg0/a.dat": "x", "dm.xml": dm_xml()},
+        "Upload it as a backup, in a new dataset.": {"service.properties": "x", "seg0/a.dat": "x", "dm.xml": dm_xml()},
     }
     for word, files in cases.items():
         with pytest.raises(ModelRefusal) as e:

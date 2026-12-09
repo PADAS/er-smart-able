@@ -553,7 +553,7 @@ def test_a_refused_model_upload_fails_with_its_message(run, tmp_path):
 def test_a_backup_uploaded_to_a_model_dataset_fails_with_what_to_do(run, tmp_path):
     store = UploadedZipStore(tmp_path, {"service.properties": "x", "seg0/x": "x", "dm.xml": DM}, {"kind": "model", "ca_id": "ALPHA"})
     assert run(store, None, popen=no_popen) != 0
-    assert store.doc["status"] == "failed" and "Upload it as a backup" in store.doc["error"]
+    assert store.doc["status"] == "failed" and store.doc["error"].endswith("Upload it as a backup, in a new dataset.")
 
 
 def test_model_files_uploaded_as_a_backup_fail_with_what_to_do(run, tmp_path):
