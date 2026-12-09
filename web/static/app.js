@@ -547,6 +547,7 @@ function uploadDialog() {
     const model = isModel(), file = $('#dsFile', form), field = model ? 'upload.modelFiles' : 'upload.file';
     // a hidden field is disabled: the browser does not validate it, so a code typed for model files cannot block a backup
     $('#dsCaRow', form).hidden = !model; $('#dsCa', form).required = model; $('#dsCa', form).disabled = !model;
+    $('#modalTitle').textContent = t(model ? 'upload.titleModel' : 'home.upload');   // the title says what is being uploaded
     $('label[for="dsPick"]', form).textContent = t(field);
     $('#dsPick', form).textContent = t(model ? 'upload.chooseFiles' : 'upload.choose');
     $('#dsFileHint', form).textContent = t(model ? 'upload.modelFilesHint' : 'upload.fileHint');

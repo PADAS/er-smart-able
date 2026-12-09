@@ -302,7 +302,7 @@ test('the upload form offers a backup (chosen) or data model files, and the code
   const h = P.uploadFormBody();
   assert.match(h, /<input type="radio" name="dsKind" value="backup" checked>A SMART backup or Conservation Area export/);
   assert.match(h, /<input type="radio" name="dsKind" value="model">Data model files only/);
-  assert.match(h, /<div id="dsCaRow" hidden>[\s\S]*Conservation area code[\s\S]*id="dsCa"[^>]*pattern="\[A-Za-z0-9_\\-\]\{2,30\}"[\s\S]*Use the code the area has in SMART/);
+  assert.match(h, /<div id="dsCaRow" hidden>[\s\S]*Conservation area code[\s\S]*id="dsCa"[^>]*pattern="\[A-Za-z0-9_\\-\]\{2,30\}"[\s\S]*The area&#39;s identifier in SMART/);
   assert.doesNotMatch(h, /id="dsCa"[^>]*required/, 'required only while it shows');
   assert.match(h, /<input id="dsFile" type="file" accept=".zip,.bak" hidden>/); assert.match(h, /id="uploadSubmit"[^>]*disabled/);
 });
