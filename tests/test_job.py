@@ -595,3 +595,31 @@ def test_a_zip_of_an_unreadable_xml_without_kind_goes_on_to_the_extraction(run, 
     assert run(store, None, popen=popen) == 0
     assert started, "the existing extraction was started"
     assert store.doc["status"] == "ready"
+
+
+# --- a model dataset's upload is read where it is stored ---
+
+class NoDownloadStore(UploadedZipStore):
+    """A store whose upload cannot be copied whole: a zip sent as model files may be a backup of many GB."""
+
+    def fetch_upload(self, id, name, dest):
+        raise AssertionError("the upload was downloaded whole")
+
+
+def test_a_model_dataset_is_read_from_storage_without_a_copy(run, tmp_path):
+    store = NoDownloadStore(tmp_path, {"dm.xml": DM}, {"kind": "model", "ca_id": "ALPHA"})
+    assert run(store, None, popen=no_popen) == 0
+    assert store.doc["status"] == "ready"
+
+
+def test_a_backup_sent_as_model_files_is_refused_without_a_copy(run, tmp_path):
+    store = NoDownloadStore(tmp_path, {"service.properties": "x", "seg0/x": "x" * 100000}, {"kind": "model", "ca_id": "ALPHA"})
+    assert run(store, None, popen=no_popen) != 0
+    assert store.doc["status"] == "failed" and store.doc["error"].endswith("Upload it as a backup, in a new dataset.")
+
+
+def test_an_upload_that_is_no_zip_is_refused_without_a_copy(run, tmp_path):
+    store = NoDownloadStore(tmp_path, {"dm.xml": DM}, {"kind": "model", "ca_id": "ALPHA"})
+    store.zip.write_bytes(b"not a zip at all")
+    assert run(store, None, popen=no_popen) != 0
+    assert store.doc["status"] == "failed" and "not a readable zip" in store.doc["error"]

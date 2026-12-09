@@ -518,3 +518,62 @@ def test_holds_model_xml_is_false_for_a_corrupt_compressed_xml(tmp_path):
     start = 30 + len("dm.xml")
     p.write_bytes(data[:start] + b"\xff" + data[start + 1:])   # zlib.error: invalid block type
     assert holds_model_xml(p) is False
+
+
+# --- findings of the review of the pull request ---
+
+@pytest.mark.parametrize("bound", ["Infinity", "-inf", "NaN", "1e999"])
+def test_a_bound_that_is_not_finite_is_shown_as_none_and_the_json_stays_strict(tmp_path, bound):
+    """A bare Infinity or NaN in datamodel.json is not JSON: the browser's parser refuses the whole
+    file, and the dataset is ready and cannot be opened."""
+    import json
+    from export.model_files import build_datamodel_json, write_dataset
+    dm = dm_xml().replace('type="BOOLEAN"/>', f'type="NUMERIC"><qa_minmax><MinValue>1</MinValue>'
+                                              f'<MaxValue>{bound}</MaxValue></qa_minmax></attribute>')
+    upload = read_upload(make_zip(tmp_path, {"dm.xml": dm}))
+    doc = build_datamodel_json(upload, "MYCA")
+    assert doc["attributes"]["armed"]["max"] is None and doc["attributes"]["armed"]["min"] == 1
+    index = tmp_path / "index.html"
+    index.write_text("<html></html>")
+    write_dataset(upload, "MYCA", tmp_path / "out", index)
+
+    def refuse(token):
+        raise AssertionError(f"{token} is not JSON")
+    for f in (tmp_path / "out" / "export" / "MYCA" / "datamodel.json", tmp_path / "out" / "site" / "data" / "datamodel.json"):
+        json.loads(f.read_text(encoding="utf-8"), parse_constant=refuse)
+
+
+def test_read_upload_reads_an_open_file_as_it_reads_a_path(tmp_path):
+    """The job reads the upload where it is stored, so read_upload takes what the store opens."""
+    p = make_zip(tmp_path, {"dm.xml": dm_xml()})
+    with open(p, "rb") as f:
+        assert read_upload(f).datamodel.data == read_upload(p).datamodel.data
+
+
+# --- a file is checked for what no SMART export holds, before anything is built from it ---
+
+XHTML = "http://www.w3.org/1999/xhtml"
+
+
+@pytest.mark.parametrize("what, xml, words", [
+    ("a script element", dm_xml().replace("</DataModel>", f'<script xmlns="{XHTML}">alert(1)</script></DataModel>'), "script"),
+    ("an element of another namespace deep inside", dm_xml().replace("<attributes>", f'<attributes><x:img xmlns:x="{XHTML}" src="x"/>', 1), "img"),
+    ("svg", dm_xml().replace("</DataModel>", '<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"/></DataModel>'), "svg"),
+    ("a stylesheet instruction", dm_xml().replace("<DataModel", '<?xml-stylesheet type="text/xsl" href="x.xsl"?><DataModel', 1), "xml-stylesheet"),
+    ("a document type", dm_xml().replace("<DataModel", '<!DOCTYPE DataModel [<!ENTITY a "b">]><DataModel', 1), "document type"),
+])
+def test_a_file_holding_what_no_smart_export_holds_is_refused(tmp_path, what, xml, words):
+    with pytest.raises(ModelRefusal) as e:
+        read_upload(make_zip(tmp_path, {"dm.xml": xml}))
+    assert "dm.xml" in str(e.value) and words in str(e.value), what
+
+
+def test_a_configurable_model_is_checked_the_same_way(tmp_path):
+    cm = cm_xml().replace("</ConfigurableModel>", f'<script xmlns="{XHTML}">alert(1)</script></ConfigurableModel>')
+    with pytest.raises(ModelRefusal, match="script"):
+        read_upload(make_zip(tmp_path, {"dm.xml": dm_xml(), "cm.xml": cm}))
+
+
+def test_comments_and_a_declared_but_unused_namespace_are_fine(tmp_path):
+    dm = dm_xml().replace("<DataModel", '<!-- exported by SMART --><DataModel xmlns:xs="http://www.w3.org/2001/XMLSchema"', 1)
+    assert read_upload(make_zip(tmp_path, {"dm.xml": dm})).datamodel.data == dm.encode()

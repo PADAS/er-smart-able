@@ -364,9 +364,11 @@ def upload_is_model_files(store, dataset_id: str, doc: dict) -> bool:
 def take_in_model(store, dataset_id: str, doc: dict, work: Path) -> int:
     """A model dataset: the uploaded model files are read and written out as an export and a site.
     No extraction runs. A zip that is not model files fails with its message, and nothing is published."""
-    src = store.fetch_upload(dataset_id, upload_object(doc), work / "in")
+    # read where it is stored: only the zip's directory and its model files are fetched, each within the
+    # intake's size limits. A backup of many GB sent as model files is refused from its directory alone
     try:
-        upload = read_upload(src)
+        with store.open_upload(dataset_id, upload_object(doc)) as f:
+            upload = read_upload(f)
     except ModelRefusal as e:
         store.update(dataset_id, status="failed", error=str(e), finished_at=now())
         return 1

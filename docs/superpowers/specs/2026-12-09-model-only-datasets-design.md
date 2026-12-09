@@ -180,7 +180,9 @@ people know. For `kind: "model"`, `job.main` does not run
 `./smart-able all`. It runs the intake, a new module in `export/`
 (`export/model_files.py`), which:
 
-1. Reads the upload, a `.zip`. Takes every `.xml` in it at any depth
+1. Reads the upload, a `.zip`, where it is stored: the zip's directory
+   and then its model files, each within the size limits, and never a
+   copy of the whole upload. Takes every `.xml` in it at any depth
    and opens a `.zip` inside it one level down (SMART exports a
    configurable model as a `.zip`). Other files are ignored and named in
    the log.
@@ -189,6 +191,11 @@ people know. For `kind: "model"`, `job.main` does not run
 3. Refuses the upload, with a message that says what to do, when:
    - there is no `DataModel` file, or more than one;
    - a file is not well-formed XML, or has another root element;
+   - a file holds what no SMART export holds: a document type
+     declaration, a processing instruction, or an element of a namespace
+     other than its root's (XHTML or SVG, say). The files are stored and
+     served as uploaded, so these are refused before anything is built
+     from them;
    - two configurable models have the same name;
    - a configurable model refers to a category or attribute key the data
      model does not have. The message names the model and the first few
@@ -302,7 +309,11 @@ the one area in `cas`, and the current `data_format`. With that flag,
 - opens on the Data model tab;
 - fetches `meta` and `datamodel` only.
 
-The tab's "Download" links serve the partner's own files.
+The tab's "Download" links serve the partner's own files. Everything
+under a dataset's `export/` is served as a download (`Content-Disposition:
+attachment`, `nosniff`, a sandboxing CSP), never as a page: the XML is its
+uploader's own bytes, and shown as a page from the app's origin a script
+in it would run as whoever opened the link.
 
 ### The dataset's page in the app
 

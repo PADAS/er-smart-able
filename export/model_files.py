@@ -10,10 +10,12 @@ from __future__ import annotations
 import io
 import json
 import lzma
+import math
 import shutil
 import unicodedata
 import uuid
 import xml.etree.ElementTree as ET
+import xml.parsers.expat
 import zipfile
 import zlib
 from dataclasses import dataclass
@@ -221,7 +223,46 @@ def _depth(root: ET.Element) -> int:
     return deepest
 
 
-def read_upload(zip_path: Path) -> ModelUpload:
+def _preflight(name: str, data: bytes) -> None:
+    """Refuse a file that holds what no SMART model export holds, before anything is built from it.
+
+    A SMART export is elements of one namespace and nothing else. These files are stored and served
+    as they were uploaded, so the three things refused here are the ones that could make a browser, or
+    a later reader of the file, do more than read it: a document type (entity definitions), a
+    processing instruction (a stylesheet a browser would run), and an element of another namespace
+    (XHTML or SVG, which a browser draws and scripts). Comments are harmless and stay.
+    A file that is not well-formed, or in an encoding the parser lacks, is left for the parse that
+    follows to refuse, with its own message."""
+    found: List[str] = []
+    root_ns: List[str] = []
+    parser = xml.parsers.expat.ParserCreate(namespace_separator=" ")
+
+    def doctype(*_):
+        found.append(f"{name} has a document type declaration, which a SMART export never has.")
+
+    def instruction(target, _data):
+        found.append(f"{name} has a processing instruction ({target}), which a SMART export never has.")
+
+    def element(tag, _attrs):
+        ns, _, bare = tag.rpartition(" ")
+        if not root_ns:
+            root_ns.append(ns)
+        elif ns != root_ns[0]:
+            found.append(f"{name} has an element that is not part of a SMART data model ({bare}). "
+                         "Export the file from SMART again and upload it as it is.")
+
+    parser.StartDoctypeDeclHandler, parser.ProcessingInstructionHandler, parser.StartElementHandler = doctype, instruction, element
+    try:
+        parser.Parse(data, True)
+    except (xml.parsers.expat.ExpatError, LookupError, ValueError):
+        pass   # what was found before the error still counts; the parse that follows names the error
+    if found:
+        raise ModelRefusal(found[0])
+
+
+def read_upload(zip_path) -> ModelUpload:
+    """`zip_path` is a path, or a file open for reading at any position: the job passes the upload as
+    the store opens it, so a zip that turns out to be a backup of many GB is never copied whole."""
     try:
         with zipfile.ZipFile(zip_path) as z:
             if is_backup(i.filename for i in z.infolist()):
@@ -235,6 +276,7 @@ def read_upload(zip_path: Path) -> ModelUpload:
     datamodels: List[ModelFile] = []
     cms: List[ModelFile] = []
     for name, data in found:
+        _preflight(name, data)
         try:
             root = ET.fromstring(data)
         except ET.ParseError:
@@ -332,9 +374,11 @@ def _bare(u: Optional[str]) -> Optional[str]:
 def _number(text: Optional[str]) -> Optional[float]:
     """A display-only bound: a value that is not a number is shown as none."""
     try:
-        return float(text) if text is not None and text.strip() else None
+        value = float(text) if text is not None and text.strip() else None
     except ValueError:
         return None
+    # Infinity and NaN are numbers to Python and not to JSON: written out, the browser refuses the whole file
+    return value if value is not None and math.isfinite(value) else None
 
 
 def _coverage(root: ET.Element, languages: List[str], default: str) -> List[dict]:
@@ -478,8 +522,8 @@ def write_dataset(upload: ModelUpload, ca_id: str, out: Path, index_html: Path) 
 
     doc = build_datamodel_json(upload, ca_id)
     doc["dir"] = ca_id
-    (export_dir / "datamodel.json").write_text(json.dumps(doc, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
-    (site_data / "datamodel.json").write_text(json.dumps([doc], ensure_ascii=False) + "\n", encoding="utf-8")
+    (export_dir / "datamodel.json").write_text(json.dumps(doc, ensure_ascii=False, indent=1, allow_nan=False) + "\n", encoding="utf-8")
+    (site_data / "datamodel.json").write_text(json.dumps([doc], ensure_ascii=False, allow_nan=False) + "\n", encoding="utf-8")
 
     cas = [{"u": None, "id": ca_id, "n": ca_id}]
     # the keys the page reads from meta before it opens a tab, empty: there is no database behind this
