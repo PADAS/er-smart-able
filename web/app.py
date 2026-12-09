@@ -38,7 +38,7 @@ import os
 import re
 import time
 from pathlib import Path
-from typing import List, Optional
+from typing import List, Literal, Optional
 
 from fastapi import Depends, FastAPI, Query, Request, Response
 from fastapi.exceptions import RequestValidationError
@@ -64,7 +64,7 @@ QUIRKS = ROOT / "browse" / "quirks.html"
 APP_VERSION = os.environ.get("APP_VERSION", "dev")
 # the page asks for its script and stylesheet by content, so a browser holding the previous
 # deploy's copies fetches the new ones
-ASSETS = {name: hashlib.sha256((HERE / "static" / name).read_bytes()).hexdigest()[:12] for name in ("app.css", "app.js", "i18n.js", "nav.js", "nav.css", "pages.js", "er-tokens.css", "fonts/roboto.css")}
+ASSETS = {name: hashlib.sha256((HERE / "static" / name).read_bytes()).hexdigest()[:12] for name in ("app.css", "app.js", "i18n.js", "nav.js", "nav.css", "pages.js", "zipstore.js", "er-tokens.css", "fonts/roboto.css")}
 # the language menu and the message files: the registry is read once, and one hash over every message
 # file keeps a browser from holding last deploy's messages
 LOCALES = HERE / "static" / "locales"
@@ -93,6 +93,8 @@ class DatasetCreate(BaseModel):
     filename: str
     size: int = 0
     content_type: str = "application/zip"
+    kind: Optional[Literal["model"]] = None
+    ca_id: Optional[str] = None
 
 
 class DatasetReupload(BaseModel):
@@ -111,7 +113,7 @@ class SessionRequest(BaseModel):
 
 def _public(doc: dict, user: dict) -> dict:
     return {k: doc.get(k) for k in ("id", "name", "owner_email", "shared_with", "status", "created_at", "uploaded_at", "updated_at", "started_at", "finished_at",
-                                    "source_name", "source_size", "cas", "db_version", "counts", "error", "export")} | {
+                                    "source_name", "source_size", "cas", "db_version", "counts", "error", "export", "kind", "ca_id")} | {
         "mine": is_owner(doc, user), "access": access(doc, user), "extract_held": extract_in_progress(doc)}
 
 
@@ -203,15 +205,27 @@ async def list_datasets(everyone: bool = Query(False, alias="all"), user=Depends
     return [_public(d, user) for d in docs]
 
 
+UPLOAD_NOT_MODEL = "Upload the data model files as one .zip"
+CA_ID_INVALID = "The conservation area code must be 2-30 letters, digits, '-' or '_'"
+
+
 @app.post("/api/datasets", status_code=201)
 async def create_dataset(req: DatasetCreate, user=Depends(current_user)):
     name = req.name.strip() or Path(req.filename).stem
-    if not re.search(r"\.(zip|bak)$", req.filename, re.I):
+    extra = {}
+    if req.kind == "model":
+        ca_id = (req.ca_id or "").strip()
+        if not EVENT_CATEGORY.fullmatch(ca_id):
+            raise ApiError(400, "ca_id_invalid", CA_ID_INVALID)
+        if not req.filename.lower().endswith(".zip"):
+            raise ApiError(400, "upload_not_model", UPLOAD_NOT_MODEL)
+        extra = {"kind": "model", "ca_id": ca_id}
+    elif not re.search(r"\.(zip|bak)$", req.filename, re.I):
         raise ApiError(400, "upload_not_zip", "Upload a SMART backup or Conservation Area export as a .zip")
     store = get_store()
     id = store.create({"name": name, "owner_uid": user["uid"], "owner_email": user["email"], "shared_with": [],
                        "status": "uploading", "created_at": now(), "updated_at": now(),
-                       "source_name": stored_name(req.filename), "source_size": req.size})
+                       "source_name": stored_name(req.filename), "source_size": req.size, **extra})
     return {"id": id, "upload": store.upload_target(id, stored_name(req.filename), req.content_type)}
 
 
@@ -221,8 +235,11 @@ async def reupload(id: str, req: DatasetReupload, user=Depends(current_user)):
     deleted, or a newer one. This only says where to send it, and each attempt is sent to a name of its
     own (pending_object), never over a stored file. It is pending until an extraction is asked for and
     finds it stored (extract), so an upload that is abandoned changes nothing."""
-    _load(id, user, owner=True)
-    if not re.search(r"\.(zip|bak)$", req.filename, re.I):
+    doc = _load(id, user, owner=True)
+    if doc.get("kind") == "model":
+        if not req.filename.lower().endswith(".zip"):
+            raise ApiError(400, "upload_not_model", UPLOAD_NOT_MODEL)
+    elif not re.search(r"\.(zip|bak)$", req.filename, re.I):
         raise ApiError(400, "upload_not_zip", "Upload a SMART backup or Conservation Area export as a .zip")
     store = get_store()
     # what the extraction that follows would be refused for: said now, not after the file has been sent
@@ -610,7 +627,8 @@ def create_load(id: str, req: LoadCreate, user=Depends(current_user)):
     entry = next((e for e in doc.get("export") or [] if e.get("dir") == req.ca_id), None)
     if not entry:
         raise ApiError(400, "no_bundle", "No migration bundle for that conservation area; re-extract the dataset")
-    scope = req.options.get("scope") or "all"
+    model_only = doc.get("kind") == "model"
+    scope = req.options.get("scope") or ("datamodel" if model_only else "all")
     if scope not in LOAD_SCOPES:
         raise ApiError(400, "scope_invalid", "What to load must be the data model only, or the data model, patrols and incidents")
     since, until = _window_date(req.options.get("since"), "start"), _window_date(req.options.get("until"), "end")
@@ -656,8 +674,9 @@ def create_load(id: str, req: LoadCreate, user=Depends(current_user)):
     load_id = store.create_load({
         "dataset_id": id, "ca_id": req.ca_id, "site_id": site["id"], "owner_uid": user["uid"], "owner_email": user["email"],
         "options": {"language": language, "configurable_model": cm, "event_type_set": set_name,
-                    "roster_group": (req.options.get("roster_group") or "").strip() or None,
-                    "event_category": category, "existing_event_types": existing, "scope": scope, "since": since, "until": until},
+                    "roster_group": None if model_only else (req.options.get("roster_group") or "").strip() or None,
+                    "event_category": category, "existing_event_types": existing, "scope": scope, "since": since, "until": until,
+                    **({"model_only": True} if model_only else {})},
         "status": "planning", "stage": None, "claimed_at": now(),   # created holding its slot: no claim race
         "created_at": now(), "updated_at": now(), "continuations": 0,
         "plan": None, "findings": [], "progress": None, "log_tail": None, "error": None})
@@ -767,12 +786,31 @@ async def site_file(id: str, path: str, user=Depends(current_user)):
         return FileResponse(BROWSER, media_type="text/html")
     if path == "quirks.html" and QUIRKS.is_file():
         return FileResponse(QUIRKS, media_type="text/html")
+    # the path is cleaned once, as the store cleans it, and that one spelling is both what is read and
+    # what decides the headers: a spelling the store accepts and the check does not (./export/...) would
+    # serve an export file as a page
     try:
-        found = get_store().open_site_file(id, path)
+        rel = safe_relpath(path)
+        found = get_store().open_site_file(id, rel)
     except ValueError:
         raise ApiError(400, "bad_path", "Bad path")
     if not found:
         raise ApiError(404, "not_found", "Not found")
     chunks, size, ctype = found
     headers = {"Content-Length": str(size), "Cache-Control": "private, max-age=3600"}
+    if rel == "export" or rel.startswith("export/"):
+        headers.update(_download_headers(rel))
     return StreamingResponse(chunks, media_type=ctype, headers=headers)
+
+
+_PLAIN_NAME = re.compile(r"[A-Za-z0-9._-]+")
+
+
+def _download_headers(path: str) -> dict:
+    """A dataset's export files are downloads, never pages. A model dataset's XML is its uploader's own
+    bytes: shown as a page from this origin, a script in it would run as whoever opened the link. So the
+    browser is told to save the file, not to guess another type for it, and to run nothing in it."""
+    name = path.rsplit("/", 1)[-1]
+    disposition = f'attachment; filename="{name}"' if _PLAIN_NAME.fullmatch(name) else "attachment"
+    return {"Content-Disposition": disposition, "X-Content-Type-Options": "nosniff",
+            "Content-Security-Policy": "sandbox; default-src 'none'"}

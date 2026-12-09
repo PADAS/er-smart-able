@@ -97,7 +97,9 @@
     "sharedWith": "shared with {{list}}",
     "uploaded": "uploaded {{date}}",
     "ownedByYou": "owned by you",
-    "tabBackup": "Backup"
+    "tabBackup": "Backup",
+    "modelOnly": "Data model only",
+    "downloadFiles": "Download files"
   },
   "backup": {
     "title": "Uploaded backup",
@@ -228,7 +230,13 @@
       "video_other": "{{count}} videos",
       "other_one": "{{count}} other",
       "other_other": "{{count}} other"
-    }
+    },
+    "categories_one": "{{count}} category",
+    "categories_other": "{{count}} categories",
+    "attributes_one": "{{count}} attribute",
+    "attributes_other": "{{count}} attributes",
+    "configurableModels_one": "{{count}} configurable model",
+    "configurableModels_other": "{{count}} configurable models"
   },
   "load": {
     "name": "{{area}} → {{site}}",
@@ -590,7 +598,19 @@
     "progress": "Uploading {{done}} of {{total}}",
     "starting": "Uploaded. Starting extraction…",
     "failed": "Upload failed ({{status}})",
-    "failedNetwork": "Upload failed (network)"
+    "failedNetwork": "Upload failed (network)",
+    "kindBackup": "A SMART backup or Conservation Area export",
+    "kindModel": "Data model files only",
+    "caId": "Conservation area code",
+    "caIdHint": "Use the code the area has in SMART, so a later full export lands in the same place.",
+    "modelFiles": "Files",
+    "modelFilesHint": "One data model XML, and any configurable model XMLs. Or one .zip holding them.",
+    "modelFilesInvalid": "Choose .xml files, or one .zip.",
+    "modelAgainHint": "These files replace the data model. A full backup or export belongs in a new dataset.",
+    "chooseFiles": "Choose files",
+    "andMore_one": "{{name}} and {{count}} more",
+    "andMore_other": "{{name}} and {{count}} more",
+    "modelFilesTooLarge": "These files come to more than 100 MB. Choose them as one .zip."
   },
   "siteDialog": {
     "title": "Add an EarthRanger site",
@@ -639,7 +659,9 @@
     "hintAll": "Leave the dates empty to load every patrol and incident. A patrol is in the window when it starts on or between the dates, an incident when it was recorded on or between them.",
     "makePlan": "Make the plan",
     "windowBackwards": "The window starts after it ends.",
-    "about": "More about {{field}}"
+    "about": "More about {{field}}",
+    "modelOnlyNote": "This load creates event types and their choices. The dataset has no patrols.",
+    "modelLanguageHint": "Choose the language the site should show. A later full export should be loaded with the same one."
   },
   "share": {
     "title": "Share \"{{name}}\"",
@@ -681,6 +703,8 @@
     "dataset_not_found": "Dataset not found",
     "owner_only": "Only the owner can do that",
     "upload_not_zip": "Upload a SMART backup or Conservation Area export as a .zip",
+    "upload_not_model": "Upload the data model files as one .zip",
+    "ca_id_invalid": "The conservation area code must be 2-30 letters, digits, '-' or '_'",
     "upload_direct": "Uploads go straight to storage on this deployment",
     "load_running": "Wait for the running load to stop first",
     "upload_incomplete": "The upload is missing or incomplete; upload the backup again",

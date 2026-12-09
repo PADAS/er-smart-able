@@ -215,6 +215,9 @@ a.dataset-card:hover { border-color: var(--er-ui-cta-primary); }
 .dataset-card .shared-mark { text-transform: uppercase; letter-spacing: 0.04em; }
 .stack { display: flex; flex-direction: column; gap: 12px; }
 .stack label { display: flex; flex-direction: column; gap: 4px; }
+/* the upload dialog's choice of what is uploaded: a radio beside its words */
+.kind-choice { display: flex; flex-direction: column; gap: 6px; }
+.stack label.choice { flex-direction: row; align-items: center; gap: 8px; }
 /* the stored English of a finding shown translated: there to open, out of the way otherwise */
 .finding details.original { margin-top: 6px; }
 .finding details.original summary { font-size: 12px; color: var(--er-ui-text-secondary-text); cursor: pointer; }

@@ -24,7 +24,7 @@ function _navEntry(current, nav, href, icon, text, off) {
 
 // state: { doc: 'app'|'browser', hosted, signedIn, dataset: null|{id, name, ready, loadTabs}, current,
 //          lang, languages: [{code, name}], theme: 'system'|'light'|'dark', email, version,
-//          open: false when the sidebar is folded }
+//          open: false when the sidebar is folded, views: the ids of the data views to list (all when absent) }
 function renderRail(state, label) {
   var s = state || {}, d = s.dataset, browser = s.doc === 'browser', hosted = s.hosted !== false;
   var app = browser ? '/' : '';   // the app's addresses, as seen from each document
@@ -52,6 +52,7 @@ function renderRail(state, label) {
       '<div id="railFilter"></div>';
     for (var i = 0; i < NAV_DATA.length; i++) {
       var v = NAV_DATA[i];
+      if (s.views && s.views.indexOf(v[0]) < 0) continue;
       h += _navEntry(s.current, 'data:' + v[0], browser ? '#' + v[0] : '/d/' + d.id + '/#' + v[0], v[2], label('nav.view.' + v[0], v[1]), !browser && !d.ready);
     }
   }

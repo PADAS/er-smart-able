@@ -75,6 +75,14 @@ La elección abarca los tipos de evento y sus listas de opciones. Los tipos de p
 
 Una carga posterior en el mismo sitio puede ampliar el intervalo o añadir las patrullas y los incidentes. Lo que ya está importado se omite. La página de la carga y la página **Cargas** del conjunto de datos nombran lo que escribió cada carga, por ejemplo «Solo el modelo de datos» o «Patrullas e incidentes del 2023-01-01 al 2024-12-31».
 
+## Un conjunto de datos hecho con archivos del modelo de datos {#load-model-only}
+
+Una carga de un conjunto de datos **Solo el modelo de datos** tiene una sola etapa, **Tipos de evento**. Crea los tipos de evento, sus opciones de lista desplegable y la categoría de eventos, y nada más: no hay tipos de patrulla, ni campos universales de patrulla, ni guardaparques, ni plantilla, ni patrullas. El cuadro de carga no pregunta qué cargar, ni el grupo de guardaparques ni las fechas.
+
+- Cada modelo configurable es una carga aparte, igual que en una copia de seguridad. Seis modelos son seis cargas, cada una en su propio grupo de tipos de evento.
+- Nada de sus archivos se cambia por el camino: los tipos de evento se crean a partir de ellos exactamente como los subió.
+- Una copia de seguridad completa o una exportación de Área de Conservación de la misma área, subida más tarde, es un **conjunto de datos nuevo**. Su carga en el mismo sitio encuentra los mismos tipos de evento, siempre que el nombre del **grupo de tipos de evento** y la categoría de eventos se dejen como están. Con **Dejarlos como están** los conserva y crea solo lo que falta; su plan enumera los que difieren. Si alguien da a una de las dos cargas otro nombre de grupo u otra categoría, el plan muestra los tipos de evento como nuevos: esa es la señal para detenerse y revisar.
+
 ## Ejecuciones largas y continuación
 
 Una ejecución importa primero cada patrulla con sus observaciones y sus fotos, y después los trayectos de cada patrulla. La barra de progreso muestra la fase en la que está, la velocidad y el tiempo que falta en esa fase.

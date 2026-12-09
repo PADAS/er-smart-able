@@ -75,6 +75,14 @@ Le choix porte sur les types d'événement et leurs listes d'options. Les types 
 
 Un chargement ultérieur dans le même site peut élargir la période ou ajouter les patrouilles et les incidents. Tout ce qui est déjà importé est ignoré. La page du chargement et la page **Chargements** du jeu de données nomment ce que chaque chargement a écrit, par exemple « Modèle de données seulement » ou « Patrouilles et incidents du 2023-01-01 au 2024-12-31 ».
 
+## Un jeu de données fait de fichiers du modèle de données {#load-model-only}
+
+Un chargement d'un jeu de données **Modèle de données seulement** n'a qu'une étape, **Types d'événement**. Il crée les types d'événement, leurs choix de listes déroulantes et la catégorie d'événements, et rien d'autre : ni types de patrouille, ni champs universels de patrouille, ni écogardes, ni effectif, ni patrouilles. La fenêtre de chargement ne demande ni ce qu'il faut charger, ni le groupe des écogardes, ni les dates.
+
+- Chaque modèle configurable est un chargement à part, comme pour une sauvegarde. Six modèles font six chargements, chacun dans son propre ensemble de types d'événement.
+- Rien n'est modifié dans vos fichiers en chemin : les types d'événement sont créés à partir d'eux exactement tels que vous les avez téléversés.
+- Une sauvegarde complète ou un export de zone de conservation de la même zone, téléversé plus tard, est un **nouveau jeu de données**. Son chargement dans le même site retrouve les mêmes types d'événement, tant que le nom de l'**ensemble de types d'événement** et la catégorie d'événements restent tels quels. Avec **Les laisser tels quels**, il les conserve et ne crée que ce qui manque ; son plan liste ceux qui diffèrent. Si quelqu'un donne à l'un des deux chargements un autre nom d'ensemble ou une autre catégorie, le plan montre les types d'événement comme nouveaux : c'est le signe qu'il faut s'arrêter et vérifier.
+
 ## Longues exécutions et reprise
 
 Une exécution importe d'abord chaque patrouille avec ses observations et ses photos, puis les tracés de chaque patrouille. La barre de progression montre la phase en cours, la vitesse, et le temps restant dans cette phase.

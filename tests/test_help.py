@@ -117,3 +117,35 @@ def test_the_api_serves_the_help_to_signed_in_users(tmp_path, monkeypatch):
     assert r.status_code == 200
     ids = [s["id"] for s in r.json()["sections"]]
     assert ids[0] == "overview" and "stops" in ids
+
+
+def _help_source(lang: str, name: str) -> str:
+    base = ROOT / "web" / "help"
+    return ((base / lang if lang != "en" else base) / name).read_text()
+
+
+def _section(text: str, anchor: str) -> str:
+    import re
+    m = re.search(rf"^## [^\n]*\{{#{anchor}\}}.*?(?=^## |\Z)", text, re.M | re.S)
+    assert m, anchor
+    return m.group(0)
+
+
+@pytest.mark.parametrize("name, anchor", [("01-overview.md", "model-only"), ("03-loading.md", "load-model-only")])
+def test_the_data_model_files_sections_exist_in_every_language_with_the_same_code_spans(name, anchor):
+    import re
+    spans = {lang: re.findall(r"`[^`]+`", _section(_help_source(lang, name), anchor)) for lang in ["en", "es", "fr", "pt", "sw"]}
+    assert all(spans.values()) or name == "03-loading.md"
+    assert all(s == spans["en"] for s in spans.values()), spans
+
+
+def test_the_data_model_files_sections_use_the_words_of_the_interface():
+    import json
+    for lang in ["en", "es", "fr", "pt", "sw"]:
+        ui = json.loads((ROOT / "web" / "static" / "locales" / f"{lang}.json").read_text())
+        overview = _section(_help_source(lang, "01-overview.md"), "model-only")
+        for key in ("kindModel", "caId"):
+            assert f"**{ui['upload'][key]}**" in overview, (lang, key)
+        for key in ("modelOnly", "downloadFiles"):
+            assert f"**{ui['dataset'][key]}**" in overview, (lang, key)
+        assert f"**{ui['loadDialog']['existingKeep']}**" in _section(_help_source(lang, "03-loading.md"), "load-model-only"), lang

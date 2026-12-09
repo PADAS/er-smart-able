@@ -97,7 +97,9 @@
     "sharedWith": "compartido con {{list}}",
     "uploaded": "subido el {{date}}",
     "ownedByYou": "de su propiedad",
-    "tabBackup": "Copia de seguridad"
+    "tabBackup": "Copia de seguridad",
+    "modelOnly": "Solo el modelo de datos",
+    "downloadFiles": "Descargar los archivos"
   },
   "backup": {
     "title": "Copia de seguridad subida",
@@ -228,7 +230,13 @@
       "video_other": "{{count}} videos",
       "other_one": "{{count}} otro",
       "other_other": "{{count}} otros"
-    }
+    },
+    "categories_one": "{{count}} categoría",
+    "categories_other": "{{count}} categorías",
+    "attributes_one": "{{count}} atributo",
+    "attributes_other": "{{count}} atributos",
+    "configurableModels_one": "{{count}} modelo configurable",
+    "configurableModels_other": "{{count}} modelos configurables"
   },
   "load": {
     "name": "{{area}} → {{site}}",
@@ -590,7 +598,19 @@
     "progress": "Subiendo {{done}} de {{total}}",
     "starting": "Subido. Iniciando la extracción…",
     "failed": "Error al subir ({{status}})",
-    "failedNetwork": "Error al subir (red)"
+    "failedNetwork": "Error al subir (red)",
+    "kindBackup": "Una copia de seguridad de SMART o una exportación de Área de Conservación",
+    "kindModel": "Solo archivos del modelo de datos",
+    "caId": "Código del área de conservación",
+    "caIdHint": "Use el código que el área tiene en SMART, para que una exportación completa posterior llegue al mismo lugar.",
+    "modelFiles": "Archivos",
+    "modelFilesHint": "Un XML del modelo de datos, y los XML de los modelos configurables. O un solo .zip que los contenga.",
+    "modelFilesInvalid": "Elija archivos .xml, o un solo .zip.",
+    "modelAgainHint": "Estos archivos reemplazan el modelo de datos. Una copia de seguridad o exportación completa va en un conjunto de datos nuevo.",
+    "chooseFiles": "Elegir archivos",
+    "andMore_one": "{{name}} y {{count}} más",
+    "andMore_other": "{{name}} y {{count}} más",
+    "modelFilesTooLarge": "Estos archivos superan los 100 MB. Elíjalos en un solo .zip."
   },
   "siteDialog": {
     "title": "Agregar un sitio de EarthRanger",
@@ -639,7 +659,9 @@
     "hintAll": "Deje las fechas vacías para cargar todas las patrullas y todos los incidentes. Una patrulla está en el intervalo si empieza en una de las fechas o entre ellas, un incidente si se registró en una de las fechas o entre ellas.",
     "makePlan": "Hacer el plan",
     "windowBackwards": "El intervalo empieza después de su fin.",
-    "about": "Más información: {{field}}"
+    "about": "Más información: {{field}}",
+    "modelOnlyNote": "Esta carga crea tipos de evento y sus opciones. El conjunto de datos no tiene patrullas.",
+    "modelLanguageHint": "Elija el idioma que debe mostrar el sitio. Una exportación completa posterior debe cargarse con el mismo."
   },
   "share": {
     "title": "Compartir «{{name}}»",
@@ -681,6 +703,8 @@
     "dataset_not_found": "Conjunto de datos no encontrado",
     "owner_only": "Solo el propietario puede hacer eso",
     "upload_not_zip": "Suba una copia de seguridad de SMART o una exportación de área de conservación como .zip",
+    "upload_not_model": "Suba los archivos del modelo de datos como un solo .zip",
+    "ca_id_invalid": "El código del área de conservación debe tener de 2 a 30 letras, dígitos, '-' o '_'",
     "upload_direct": "En esta instalación, los archivos se suben directamente al almacenamiento",
     "load_running": "Espere primero a que se detenga la carga en curso",
     "upload_incomplete": "La subida falta o está incompleta; suba otra vez la copia de seguridad",

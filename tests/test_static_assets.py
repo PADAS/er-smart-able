@@ -85,3 +85,36 @@ def test_a_stylesheets_braces_never_close_more_than_they_open(name):
             depth += (ch == "{") - (ch == "}")
             assert depth >= 0, f"{name}:{n} closes a block that was never opened"
     assert depth == 0, f"{name} ends with {depth} block(s) still open"
+
+
+def test_the_browser_zip_is_read_by_python(tmp_path):
+    """The zip the upload dialog packs (web/static/zipstore.js) is one Python's zipfile reads whole: names,
+    bytes and CRCs, a non-ASCII name and an empty file among them."""
+    if not shutil.which("node"):
+        pytest.skip("node is not installed")
+    import zipfile
+    out = tmp_path / "model.zip"
+    script = (
+        "const fs = require('fs'), vm = require('vm');"
+        "vm.runInThisContext(fs.readFileSync(process.argv[1], 'utf8'));"
+        "const b = s => Uint8Array.from(Buffer.from(s, 'utf8'));"
+        "fs.writeFileSync(process.argv[2], zipStore([{ name: 'datamodel.xml', data: b('<DataModel/>') },"
+        " { name: 'modèle ü.xml', data: b('<ConfigurableModel name=\"Patrouille\"/>') }, { name: 'empty.xml', data: new Uint8Array(0) }]));"
+    )
+    r = subprocess.run(["node", "-e", script, str(STATIC / "zipstore.js"), str(out)], capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+    with zipfile.ZipFile(out) as z:
+        assert z.testzip() is None
+        assert z.namelist() == ["datamodel.xml", "modèle ü.xml", "empty.xml"]
+        assert z.read("datamodel.xml") == b"<DataModel/>"
+        assert z.read("modèle ü.xml") == '<ConfigurableModel name="Patrouille"/>'.encode()
+        assert z.read("empty.xml") == b""
+        assert all(i.compress_type == zipfile.ZIP_STORED for i in z.infolist())
+
+
+def test_the_zip_packer_loads_before_the_app_and_touches_no_browser_api():
+    html = (ROOT / "web" / "templates" / "index.html").read_text()
+    assert html.index("/static/pages.js") < html.index("/static/zipstore.js") < html.index("/static/app.js")
+    js = (STATIC / "zipstore.js").read_text()
+    for api in ("document", "window", "localStorage", "TextEncoder", "Blob", "FileReader"):
+        assert api not in js, api

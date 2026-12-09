@@ -75,6 +75,14 @@ Chaguo hili linahusu aina za matukio na orodha zake za machaguo. Aina za doria n
 
 Uingizaji wa baadaye kwenye tovuti ileile unaweza kupanua kipindi au kuongeza doria na matukio huru. Chochote kilichokwisha kuingizwa kinarukwa. Ukurasa wa uingizaji na ukurasa wa **Uingizaji** wa seti ya data zinataja kile ambacho kila uingizaji uliandika, kwa mfano "Moduli data pekee" au "Doria na matukio huru kuanzia 2023-01-01 hadi 2024-12-31".
 
+## Seti ya data iliyotengenezwa kwa faili za moduli data {#load-model-only}
+
+Uingizaji wa seti ya data ya **Moduli data pekee** una hatua moja, **Aina za matukio**. Unaunda aina za matukio, chaguo zake za orodha na kategoria ya matukio, na hakuna kingine: hakuna aina za doria, sehemu za jumla za doria, askari, orodha ya doria wala doria. Dirisha la uingizaji halioulizi cha kuingiza, kundi la askari wala tarehe.
+
+- Kila moduli iliyosanidiwa ni uingizaji wake, kama ilivyo kwa chelezo. Moduli sita ni uingizaji sita, kila mmoja katika kundi lake la aina za matukio.
+- Hakuna kinachobadilishwa katika faili zako njiani: aina za matukio zinaundwa kutoka kwazo kama ulivyozipakia.
+- Chelezo kamili au faili iliyohamishwa ya eneo la hifadhi la eneo hilo hilo, ukiipakia baadaye, ni **seti mpya ya data**. Uingizaji wake kwenye tovuti ile ile unapata aina zile zile za matukio, mradi jina la **kundi la aina za matukio** na kategoria ya matukio vibaki kama vilivyo. Kwa **Ziache kama zilivyo** inazihifadhi na kuunda tu zinazokosekana; mpango wake unaorodhesha zinazotofautiana. Mtu akitoa uingizaji mmoja jina jingine la kundi au kategoria nyingine, mpango unaonyesha aina za matukio kama mpya: hiyo ni ishara ya kusimama na kukagua.
+
 ## Utekelezaji mrefu na mwendelezo
 
 Utekelezaji unaingiza kwanza kila doria pamoja na vielelezo vyake na picha zake, kisha alama za kila doria. Upau wa maendeleo unaonyesha awamu uliyomo, kasi yake, na muda uliobaki katika awamu hiyo.

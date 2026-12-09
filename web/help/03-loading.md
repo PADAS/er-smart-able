@@ -75,6 +75,14 @@ The choice covers event types and their dropdown lists. Patrol types and the uni
 
 A later load into the same site can widen the window or add the patrols and incidents. Anything already imported is skipped. The load page and the dataset's **Loads** page name what each load wrote, such as "Data model only" or "Patrols and incidents from 2023-01-01 to 2024-12-31".
 
+## A dataset made from data model files {#load-model-only}
+
+A load of a **Data model only** dataset has one stage, **Event types**. It creates the event types, their dropdown choices and the event category, and nothing else: no patrol types, no universal patrol fields, no rangers, no roster and no patrols. The load dialog does not ask what to load, the roster group or dates.
+
+- Each configurable model is its own load, as it is for a backup. Six models are six loads, each into its own event type set.
+- Nothing in your files is changed on the way: the event types are built from them exactly as you uploaded them.
+- A full backup or Conservation Area export of the same area, uploaded later, is a **new dataset**. Its load into the same site finds the same event types, as long as the **event type set** name and the event category are left as they are. With **Leave them as they are** it keeps them and creates only what is missing; its plan lists any that differ. If someone gives either load another set name or category, the plan shows the event types as new: that is the sign to stop and check.
+
 ## Long runs and continuation
 
 A run imports every patrol with its observations and photos first, then every patrol's tracks. The progress bar shows the phase it is in, how fast it is going, and the time left in that phase.

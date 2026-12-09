@@ -650,3 +650,177 @@ def test_a_data_model_only_load_plans_no_incidents(smart_parquet, tmp_path, monk
     _with_an_incident(smart_parquet)
     load = _plan(smart_parquet, tmp_path, monkeypatch, scope="datamodel")
     assert "incidents" not in load["plan"]
+
+
+# ---- a model dataset (data model files alone): the data model, and nothing of patrols
+MODEL_LABEL = "Alpha mobile model"
+
+
+def _model_export(smart_parquet, tmp_path, recode=None, exported=None) -> Path:
+    """A model dataset's export folder for ALPHA, written from the synthetic export's XML files as an upload
+    of them would be: the model files and datamodel.json, no bundle."""
+    import zipfile
+    from export.model_files import read_upload, write_dataset
+
+    xml = {f.name: f.read_bytes() for f in (exported or _export(smart_parquet)).glob("*.xml")}   # _export runs once a test
+    if recode:
+        xml = {name: recode(name, data) for name, data in xml.items()}
+    z = tmp_path / "model-upload.zip"
+    with zipfile.ZipFile(z, "w") as f:
+        for name, data in xml.items():
+            f.writestr(name, data)
+    index = tmp_path / "index.html"
+    index.write_text("<html></html>")
+    write_dataset(read_upload(z), "ALPHA", tmp_path / "model-dataset", index)
+    d = tmp_path / "model-dataset" / "export" / "ALPHA"
+    assert not (d / "bundle").exists()
+    return d
+
+
+def _model_only(load_job, export_dir, site, tmp_path, **options):
+    """The migration a model-only load builds, with the options create_load stores by default."""
+    from export.model_files import cm_uuid
+
+    F = sys.modules["findings"]
+    opts = {"language": "en", "configurable_model": cm_uuid(MODEL_LABEL), "event_type_set": MODEL_LABEL, "roster_group": None,
+            "event_category": F.set_category(MODEL_LABEL), "existing_event_types": "keep", "scope": "datamodel",
+            "since": None, "until": None, "model_only": True, **options}
+    if opts["event_type_set"] is None:   # as a load made before set names: the set is named by datamodel.json
+        del opts["event_type_set"]
+    return load_job.ErSmartSyncMigration(er_client=site, bundle_dir=None, export_dir=export_dir, load_dir=tmp_path / "ld-model",
+                                         host="fake.pamdas.org", token="tok", dry_run=False,
+                                         ca_identifier=opts["event_category"], options=opts)
+
+
+def test_a_model_only_load_writes_event_types_and_nothing_else(smart_parquet, tmp_path, load_job):
+    from tests.fake_site import FakeSite
+
+    F = sys.modules["findings"]
+    site = FakeSite()
+    m = _model_only(load_job, _model_export(smart_parquet, tmp_path), site, tmp_path, event_type_set=None)
+    assert m.bundle is None and m.ledger is None and m.ns is None
+    assert m.set_name == MODEL_LABEL   # read from the model dataset's datamodel.json, as a backup's load reads it
+    assert m.resolve_set() == {"name": MODEL_LABEL, "prefix": F.set_prefix(MODEL_LABEL), "old": False}
+    stats = m.push_datamodel()
+    types = site.event_types()
+    assert types and stats["event_types_created"] == len(types)
+    assert all(v.startswith(F.set_prefix(MODEL_LABEL) + "_") for v in types)
+    assert {v for _, v in _active(site)} >= {"elephant"}   # the model's dropdown choices
+    assert site.categories() == {stats["event_category"]}   # one event category
+    # event categories, event types and their choices, and nothing else: no patrol type, patrol field,
+    # subject or subject group
+    assert {name for name, _ in site.writes} <= {"post_event_category", "post_event_type", "patch_event_type", "_post", "_patch"}
+    assert all(path == "choices" or path.startswith("choices/") for name, path in site.writes if name in ("_post", "_patch")), site.writes
+
+
+def test_a_full_load_after_a_model_only_load_creates_none_again(smart_parquet, tmp_path, load_job):
+    """The same model, uploaded as model files and later exported from a backup, lands on one set of event
+    types: the two carry different configurable model uuids (cm_uuid(label) and SMART's own), and both
+    name the set by the model's label."""
+    from export.model_files import cm_uuid
+    from tests.fake_site import FakeSite
+
+    F = sys.modules["findings"]
+    site = FakeSite()
+    first = _model_only(load_job, _model_export(smart_parquet, tmp_path), site, tmp_path)
+    first.push_datamodel()
+    first_types, first_active, first_categories = site.event_types(), _active(site), site.categories()
+    first_active_types = {v for v, t in first_types.items() if t["is_active"]}
+    first_lists = {f: site.choices(f) for f in site.choice_fields()}
+    assert first_active_types
+
+    backup = _migration(load_job, smart_parquet.parent / "export" / "ALPHA", site, tmp_path, category=F.set_category(MODEL_LABEL))
+    assert backup.cm_uuid == CM != cm_uuid(MODEL_LABEL)
+    assert backup.resolve_set() == first.resolve_set()
+    stats = backup.push_datamodel()
+
+    types = site.event_types()
+    created = set(types) - set(first_types)
+    assert stats["event_types_created"] == len(created)
+    # what it creates are the inactive types for retired categories the bundle's observations use, if any
+    assert all(not types[v]["is_active"] for v in created), created
+    assert {v for v, t in types.items() if t["is_active"]} == first_active_types
+    assert {v: types[v] for v in first_types} == first_types   # the model-only load's types, as it left them
+    assert {f: site.choices(f) for f in first_lists} == first_lists and first_active <= _active(site)
+    assert all(v.startswith(F.set_prefix(MODEL_LABEL) + "_") for v in types)   # one set prefix
+    assert site.categories() == first_categories and len(first_categories) == 1
+
+
+def test_the_methods_a_model_only_load_never_calls_raise(smart_parquet, tmp_path, load_job):
+    from tests.fake_site import FakeSite
+
+    m = _model_only(load_job, _model_export(smart_parquet, tmp_path), FakeSite(), tmp_path)
+    for call in (lambda: m.patrol_datamodel(tmp_path), m.preflight, m.patrols, m.rangers, m.counts, m.ledger_done,
+                 m.incidents, m.incidents_done, m.ca_uuid, lambda: m.import_patrols(lambda p: None, None)):
+        with pytest.raises(RuntimeError, match="a model-only load has no patrols"):
+            call()
+
+
+# --- a model file in another text encoding (review of pull request 69) ---
+
+def _as(encoding, declared):
+    """The same XML text in another encoding, its declaration saying so."""
+    def recode(name, data):
+        text = data.decode("utf-8")
+        assert 'encoding="UTF-8"' in text.split("?>", 1)[0]
+        return text.replace('encoding="UTF-8"', f'encoding="{declared}"', 1).encode(encoding)
+    return recode
+
+
+@pytest.mark.parametrize("which, encoding, declared", [
+    ("configurable_model", "utf-16", "UTF-16"),      # the review's case: a UTF-16 configurable model
+    ("datamodel", "utf-16", "UTF-16"),
+    ("datamodel", "utf-16-le", "UTF-16"),            # no byte order mark; expat reads it by the declaration... or not at all
+    ("datamodel", "latin-1", "ISO-8859-1"),
+])
+def test_a_model_file_in_another_encoding_loads_as_its_utf8_twin_does(smart_parquet, tmp_path, load_job, which, encoding, declared):
+    """The intake accepts any encoding the XML parser reads and keeps the bytes. The library opens the
+    files as UTF-8 text, so the load gives it the same text in UTF-8: the event types it makes are the
+    ones the UTF-8 file makes, and the stored file is not touched."""
+    from tests.fake_site import FakeSite
+    from export.model_files import ModelRefusal
+
+    exported = _export(smart_parquet)
+    (tmp_path / "plain").mkdir()
+    plain_site = FakeSite()
+    _model_only(load_job, _model_export(smart_parquet, tmp_path / "plain", exported=exported), plain_site, tmp_path / "plain").push_datamodel()
+
+    def recode(name, data):
+        return _as(encoding, declared)(name, data) if name.startswith(which) else data
+    (tmp_path / "other").mkdir()
+    try:
+        export_dir = _model_export(smart_parquet, tmp_path / "other", recode=recode, exported=exported)
+    except ModelRefusal:
+        pytest.skip("the intake refuses this encoding, so no load can meet it")
+    stored = {f.name: f.read_bytes() for f in export_dir.glob("*.xml")}
+    site = FakeSite()
+    _model_only(load_job, export_dir, site, tmp_path / "other").push_datamodel()
+    assert site.event_types() == plain_site.event_types() and site.event_types()
+    assert {f.name: f.read_bytes() for f in export_dir.glob("*.xml")} == stored   # the dataset's files are as uploaded
+
+
+def test_a_utf8_file_is_given_to_the_library_as_it_is(tmp_path, load_job):
+    for name, data in {"plain.xml": '<?xml version="1.0" encoding="UTF-8"?><a>é</a>'.encode(),
+                       "bom.xml": b"\xef\xbb\xbf" + "<a>é</a>".encode(), "none.xml": "<a>é</a>".encode(),
+                       "ascii-latin1.xml": b'<?xml version="1.0" encoding="ISO-8859-1"?><a>e</a>'}.items():
+        f = tmp_path / name
+        f.write_bytes(data)
+        assert load_job.as_utf8_file(f, tmp_path / "twins") == f, name
+    assert not (tmp_path / "twins").exists()
+
+
+def test_latin1_bytes_that_would_also_read_as_utf8_are_read_as_latin1(tmp_path, load_job):
+    """The trap in "use it if it decodes as UTF-8": the two Latin-1 characters Ã© are the bytes of one
+    UTF-8 é. The declaration decides, as it does for an XML parser."""
+    f = tmp_path / "dm.xml"
+    f.write_bytes('<?xml version="1.0" encoding="ISO-8859-1"?><a>Ã©</a>'.encode("latin-1"))
+    twin = load_job.as_utf8_file(f, tmp_path / "twins")
+    assert twin != f and twin.read_text(encoding="utf-8") == '<?xml version="1.0" encoding="UTF-8"?><a>Ã©</a>'
+    assert f.read_bytes() == '<?xml version="1.0" encoding="ISO-8859-1"?><a>Ã©</a>'.encode("latin-1")
+
+
+def test_a_file_in_an_encoding_python_lacks_stops_the_load_with_what_to_do(tmp_path, load_job):
+    f = tmp_path / "dm.xml"
+    f.write_bytes(b'<?xml version="1.0" encoding="x-nothing"?><a>\xe9</a>')
+    with pytest.raises(RuntimeError, match="save it as UTF-8"):
+        load_job.as_utf8_file(f, tmp_path / "twins")

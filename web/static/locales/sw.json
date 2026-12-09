@@ -97,7 +97,9 @@
     "sharedWith": "imeshirikiwa na {{list}}",
     "uploaded": "ilipakiwa {{date}}",
     "ownedByYou": "ni yako",
-    "tabBackup": "Chelezo"
+    "tabBackup": "Chelezo",
+    "modelOnly": "Moduli data pekee",
+    "downloadFiles": "Pakua faili"
   },
   "backup": {
     "title": "Chelezo iliyopakiwa",
@@ -228,7 +230,13 @@
       "video_other": "video {{count}}",
       "other_one": "kingine {{count}}",
       "other_other": "vingine {{count}}"
-    }
+    },
+    "categories_one": "kategoria {{count}}",
+    "categories_other": "kategoria {{count}}",
+    "attributes_one": "sifa {{count}}",
+    "attributes_other": "sifa {{count}}",
+    "configurableModels_one": "moduli inayosanidika {{count}}",
+    "configurableModels_other": "moduli zinazosanidika {{count}}"
   },
   "load": {
     "name": "{{area}} → {{site}}",
@@ -590,7 +598,19 @@
     "progress": "Inapakia {{done}} kati ya {{total}}",
     "starting": "Imepakiwa. Inaanzisha utoaji wa data…",
     "failed": "Upakiaji umeshindwa ({{status}})",
-    "failedNetwork": "Upakiaji umeshindwa (mtandao)"
+    "failedNetwork": "Upakiaji umeshindwa (mtandao)",
+    "kindBackup": "Chelezo ya SMART au faili ya eneo la hifadhi iliyohamishwa",
+    "kindModel": "Faili za moduli data pekee",
+    "caId": "Msimbo wa eneo la hifadhi",
+    "caIdHint": "Tumia msimbo ambao eneo lina katika SMART, ili faili kamili itakayohamishwa baadaye iingie mahali palepale.",
+    "modelFiles": "Faili",
+    "modelFilesHint": "XML moja ya moduli data, na XML zozote za moduli zinazosanidika. Au .zip moja yenye faili hizo.",
+    "modelFilesInvalid": "Chagua faili za .xml, au .zip moja.",
+    "modelAgainHint": "Faili hizi zinachukua nafasi ya moduli data. Chelezo kamili au faili kamili iliyohamishwa inastahili seti mpya ya data.",
+    "chooseFiles": "Chagua faili",
+    "andMore_one": "{{name}} na nyingine {{count}}",
+    "andMore_other": "{{name}} na nyingine {{count}}",
+    "modelFilesTooLarge": "Faili hizi zinazidi MB 100. Zichague kama .zip moja."
   },
   "siteDialog": {
     "title": "Ongeza tovuti ya EarthRanger",
@@ -639,7 +659,9 @@
     "hintAll": "Acha tarehe wazi ili kuingiza doria zote na matukio huru yote. Doria iko ndani ya kipindi ikianza katika mojawapo ya tarehe hizo au kati yake, na tukio huru likiwa lilirekodiwa katika mojawapo ya tarehe hizo au kati yake.",
     "makePlan": "Tengeneza mpango",
     "windowBackwards": "Kipindi kinaanza baada ya mwisho wake.",
-    "about": "Maelezo zaidi: {{field}}"
+    "about": "Maelezo zaidi: {{field}}",
+    "modelOnlyNote": "Uingizaji huu unaunda aina za matukio na chaguo zake. Seti hii ya data haina doria.",
+    "modelLanguageHint": "Chagua lugha ambayo tovuti inapaswa kuonyesha. Faili kamili itakayohamishwa baadaye inapaswa kuingizwa kwa lugha hiyohiyo."
   },
   "share": {
     "title": "Shiriki \"{{name}}\"",
@@ -681,6 +703,8 @@
     "dataset_not_found": "Seti ya data haipatikani",
     "owner_only": "Ni mmiliki tu anayeweza kufanya hivyo",
     "upload_not_zip": "Pakia chelezo ya SMART au faili iliyohamishwa ya eneo la hifadhi (export) kama .zip",
+    "upload_not_model": "Pakia faili za moduli data kama .zip moja",
+    "ca_id_invalid": "Msimbo wa eneo la hifadhi lazima uwe na herufi, tarakimu, '-' au '_' 2 hadi 30",
     "upload_direct": "Kwenye usakinishaji huu, upakiaji unaenda moja kwa moja kwenye hifadhi ya faili",
     "load_running": "Subiri kwanza uingizaji unaoendelea usimame",
     "upload_incomplete": "Upakiaji haupo au haujakamilika; pakia chelezo tena",

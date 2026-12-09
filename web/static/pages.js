@@ -80,6 +80,7 @@ function railState(route, me, extra) {
     : !d ? null : route.page === 'load' ? 'migration:loads' : !route.tab || route.tab === 'overview' ? 'overview' : 'migration:' + route.tab;
   return { doc: 'app', hosted: true, signedIn: !!me, current: current, open: extra.open !== false,
     dataset: d ? { id: d.id, name: d.name, ready: d.status === 'ready', loadTabs: hasLoadTabs(d) } : null,
+    views: d && isModelDataset(d) ? ['datamodel'] : undefined,   // the browser of a model dataset has its Data model view alone
     lang: extra.lang || 'en', languages: extra.languages || [], theme: extra.theme || 'system', email: me && me.email || '', version: extra.version || '' };
 }
 
@@ -109,7 +110,8 @@ function renderSignIn(config) {
 // ---- home: one card per dataset, newest first. The card is the link; actions live on the dataset page.
 function renderDatasetCard(d) {
   var areas = (d.cas || []).map(c => esc(c.n || c.id) + ' <small>' + esc(c.id) + '</small>').join(', ');
-  var counts = d.counts && d.counts.patrols != null
+  var counts = isModelDataset(d) ? (d.counts ? '<div>' + T('dataset.modelOnly') + '</div>' + modelCounts(d.counts).map(c => '<div>' + c + '</div>').join('') : '')
+    : d.counts && d.counts.patrols != null
     ? '<div>' + tn('units.patrols', Number(d.counts.patrols)) + '</div><div>' + tn('units.waypoints', Number(d.counts.waypoints || 0)) + '</div>' : '';
   return '<a class="card dataset-card" href="#/datasets/' + esc(d.id) + '">' +
     '<div class="card-main">' +
@@ -135,6 +137,68 @@ function allUsersSwitch(opts) {
 }
 // the upload form's Upload button: on with a file chosen, and off while an upload is on its way
 function canUpload(file, uploading) { return !!file && !uploading; }
+
+// ---- a dialog's fields and their hints
+// a field: its label, the control, and (with a hint) an info button: the hint in a bubble while the pointer
+// or the focus is on it, and on a click the help drawer at the section (help) that says the rest.
+// The label is beside the button, not around it: a label names the first control inside it.
+// about: the message key the button is named for, when the field's own label would not say it.
+function hintField(key, id, control, hint, help, wide, about) {
+  return '<div class="field' + (wide ? ' wide' : '') + '"><span class="field-head"><label for="' + id + '">' + T(key) + '</label>' +
+    (hint ? '<button type="button" class="help" data-hint="' + hint + '" data-help="' + help + '" aria-describedby="' + hint + '" aria-label="' + T('loadDialog.about', { field: t(about || key) }) + '"><span class="mi" aria-hidden="true">info</span></button>' : '') +
+    '</span>' + control + '</div>';
+}
+// the hint's own paragraph stays hidden in the form: it is what the control and the button are described by
+function hintText(id, html) { return '<p id="' + id + '" hidden>' + html + '</p>'; }
+
+// ---- the upload forms
+// the file chooser of an upload form: the browser's own file control opens its chooser from anywhere on its
+// line, and words it in the browser's language: it stays out of sight, behind a button of ours and the
+// chosen file's name. model: data model files, several .xml or one .zip, rather than one backup.
+function filePicker(model) {
+  return hintField(model ? 'upload.modelFiles' : 'upload.file', 'dsPick', '<div class="row"><button type="button" id="dsPick" aria-describedby="dsFileHint">' + T(model ? 'upload.chooseFiles' : 'upload.choose') + '</button>' +
+      '<span id="dsFileName" class="muted file-name">' + T('upload.noFile') + '</span><input id="dsFile" type="file" accept="' + (model ? '.xml,.zip' : '.zip,.bak') + '"' + (model ? ' multiple' : '') + ' hidden></div>', 'dsFileHint', 'upload-file') +
+    hintText('dsFileHint', T(model ? 'upload.modelFilesHint' : 'upload.fileHint')) +
+    '<div id="progress" class="progress" hidden><div class="bar"><div id="progressFill"></div></div><div id="progressText" class="tiny"></div></div>';
+}
+function uploadButtons() {
+  return '<div class="row right"><button type="button" class="ghost" data-close>' + T('shell.close') + '</button><button type="submit" id="uploadSubmit" class="btn primary" disabled>' + T('upload.submit') + '</button></div>';
+}
+// A new dataset: a backup (the default) or data model files, its name, and for data model files the area's code,
+// which their XML does not carry. The code's field is required only while it shows (app.js switches it).
+function uploadFormBody() {
+  return '<form id="uploadForm" class="stack">' +
+    '<div class="kind-choice">' +
+      '<label class="choice"><input type="radio" name="dsKind" value="backup" checked>' + T('upload.kindBackup') + '</label>' +
+      '<label class="choice"><input type="radio" name="dsKind" value="model">' + T('upload.kindModel') + '</label></div>' +
+    hintField('upload.name', 'dsName', '<input type="text" id="dsName" required placeholder="' + T('upload.namePlaceholder') + '">') +
+    '<div id="dsCaRow" hidden>' + hintField('upload.caId', 'dsCa', '<input type="text" id="dsCa" disabled maxlength="30" pattern="[A-Za-z0-9_\\-]{2,30}" aria-describedby="dsCaHint">') +
+      '<p id="dsCaHint" class="tiny">' + T('upload.caIdHint') + '</p></div>' +
+    filePicker(false) + uploadButtons() + '</form>';
+}
+// the files uploaded again for a dataset: a backup for a backup, data model files for a model dataset
+function reuploadFormBody(d) {
+  var model = isModelDataset(d);
+  return '<form id="uploadForm" class="stack">' +
+    '<p>' + T('backup.againWhat') + '</p><p class="tiny">' + T('backup.againLoads') + ' ' + T(model ? 'upload.modelAgainHint' : 'backup.againSame') + '</p>' +
+    filePicker(model) + uploadButtons() + '</form>';
+}
+// What a choice of data model files is: 'zip' (one .zip, sent as it is), 'xml' (.xml files only, packed into one
+// .zip in the browser), or null: nothing, a mix, another ending, or two files of one name (a zip holds one of each).
+function modelFilesChoice(names) {
+  var list = Array.from(names || []).map(String), lower = list.map(n => n.toLowerCase());
+  if (!list.length || new Set(list).size !== list.length) return null;
+  if (list.length === 1 && lower[0].endsWith('.zip')) return 'zip';
+  return lower.every(n => n.endsWith('.xml')) ? 'xml' : null;
+}
+// the name of the .zip packed from .xml files: the dataset's
+function modelZipName(name) { return (String(name || '').trim() || 'datamodel') + '.zip'; }
+// the chosen files in a few words (HTML): the one name, or the first and how many more
+function chosenFiles(names) {
+  var list = Array.from(names || []);
+  if (!list.length) return T('upload.noFile');
+  return list.length === 1 ? esc(list[0]) : tn('upload.andMore', list.length - 1, { name: list[0] });
+}
 
 function renderHome(datasets, opts) {
   return '<div class="page-head"><h1>' + T('home.title') + '</h1>' + allUsersSwitch(opts) +
@@ -190,6 +254,13 @@ function fmtDate(s) { return String(s || '').slice(0, 10); }
 function fmtWhen(s) { return s ? String(s).slice(0, 16).replace('T', ' ') : ''; }
 // every export entry has a bundle (a zero-patrol area loads its data model); legacy cas rows have no dir
 function hasBundle(e) { return !!(e && e.dir); }
+// a dataset made from data model files alone (kind "model"); one without a kind is a backup
+function isModelDataset(d) { return !!d && d.kind === 'model'; }
+// what a model dataset holds, from its counts: each as HTML (tn)
+function modelCounts(c) {
+  c = c || {};
+  return [['categories', 'units.categories'], ['attributes', 'units.attributes'], ['configurable_models', 'units.configurableModels']].map(k => tn(k[1], Number(c[k[0]] || 0)));
+}
 // Loads and Rangers open once an extraction has produced an export, so a failed re-extract keeps them
 function hasLoadTabs(d) { return !!((d.export || []).length || d.status === 'ready'); }
 // Whether a tab of the dataset page can be opened. Loads and Rangers need something extracted; Overview
@@ -241,6 +312,39 @@ function browseLink(d) {
 // offers "the data model only" by itself to an area with neither, as the server does (no_patrols).
 function hasHistory(e) { return !!(e && (e.patrols || e.incidents)); }
 
+// ---- the load dialog's form. app.js fills the language and configurable model lists from the chosen area.
+// A model dataset has one area, nothing but its data model to load, and no rangers: the form says what the
+// load creates, and has no area list, no "what to load", no roster group and no date window. When the area
+// has more than one language, a line says the choice counts for a later full export too.
+function loadFormBody(d, sites) {
+  var model = isModelDataset(d), field = hintField, hint = hintText, areas = d.export || [];
+  var langHint = model && ((areas[0] || {}).languages || []).length > 1;
+  return '<p class="muted tiny">' + T('loadDialog.intro') + '</p>' +
+    (model ? '<p class="tiny">' + T('loadDialog.modelOnlyNote') + '</p>' : '') +
+    '<form id="ldForm" class="ld-grid">' +
+    (model ? '<input type="hidden" id="ldCa" value="' + esc((areas[0] || {}).dir) + '">'
+      : field('loadDialog.area', 'ldCa', '<select id="ldCa">' + areas.map(e => '<option value="' + esc(e.dir) + '">' + T('loadDialog.areaOption', { name: e.name || e.ca_id }, { contents: areaSummary(e) }) + '</option>').join('') + '</select>', '', '', true)) +
+    field('loadDialog.site', 'ldSite', '<select id="ldSite">' + (sites || []).map(s => '<option value="' + esc(s.id) + '">' + esc(s.name) + ' · ' + esc(s.url) + '</option>').join('') + '<option value="__add__">' + T('loadDialog.addSite') + '</option></select>', '', '', true) +
+    field('loadDialog.labelLanguage', 'ldLang', '<select id="ldLang"' + (langHint ? ' aria-describedby="ldLangHint"' : '') + '></select>') +
+    field('loadDialog.configurableModel', 'ldCm', '<select id="ldCm" aria-describedby="ldCmHint"></select>', 'ldCmHint', 'load-sets') +
+    hint('ldCmHint', T('loadDialog.modelHint')) +
+    (langHint ? '<p id="ldLangHint" class="tiny wide">' + T('loadDialog.modelLanguageHint') + '</p>' : '') +
+    '<div id="ldSetRow" class="ld-grid wide" hidden>' + field('loadDialog.eventTypeSet', 'ldSet', '<input type="text" id="ldSet" maxlength="60" aria-describedby="ldSetHint">', 'ldSetHint', 'load-sets', true) +
+    hint('ldSetHint', T('loadDialog.eventTypeSetHint')) + '</div>' +
+    (model ? '' : field('loadDialog.roster', 'ldRoster', '<input type="text" id="ldRoster" placeholder="' + T('loadDialog.rosterPlaceholder') + '" aria-describedby="ldRosterHint">', 'ldRosterHint', 'load-roster', true) +
+      hint('ldRosterHint', T('loadDialog.rosterHint'))) +
+    field('loadDialog.category', 'ldCategory', '<input type="text" id="ldCategory" maxlength="30" pattern="[A-Za-z0-9_\\-]{2,30}" required aria-describedby="ldCategoryHint">', 'ldCategoryHint', 'load-category') +
+    field('loadDialog.existing', 'ldExisting', '<select id="ldExisting" aria-describedby="ldExistingHint"><option value="keep">' + T('loadDialog.existingKeep') + '</option><option value="update">' + T('loadDialog.existingUpdate') + '</option></select>', 'ldExistingHint', 'load-existing') +
+    hint('ldCategoryHint', T('loadDialog.categoryHint')) +
+    hint('ldExistingHint', T('loadDialog.existingHint')) +
+    (model ? '' : field('loadDialog.what', 'ldScope', '<select id="ldScope"><option value="all">' + T('loadDialog.modelAndPatrols') + '</option><option value="datamodel">' + T('loadDialog.modelOnly') + '</option></select>', 'ldScopeHint', 'load-part', true) +
+      hint('ldScopeHint', T('loadDialog.hintDatamodel')) +
+      '<div class="ld-grid wide" id="ldWindow">' + field('loadDialog.patrolsFrom', 'ldSince', '<input type="date" id="ldSince" aria-describedby="ldWindowHint">') +
+        field('loadDialog.to', 'ldUntil', '<input type="date" id="ldUntil" aria-describedby="ldWindowHint">', 'ldWindowHint', 'load-part', false, 'loadDialog.patrolsFrom') + '</div>' +
+      hint('ldWindowHint', T('loadDialog.hintAll'))) +
+    '<div class="row right dialog-foot"><button type="button" class="ghost" data-close>' + T('shell.close') + '</button><button type="submit" class="primary">' + T('loadDialog.makePlan') + '</button></div></form>';
+}
+
 // what an area holds, in a few words (HTML), for the load dialog's list of areas: its patrols, and its incidents when it has some
 function areaSummary(e) {
   return tn('units.patrols', Number(e.patrols || 0)) + (e.incidents ? ', ' + tn('units.incidents', Number(e.incidents)) : '');
@@ -265,7 +369,7 @@ function renderOverview(d) {
   // datasets extracted before the bundle existed have no export entries: list their areas from cas, browsable but not loadable
   var areaRows = (d.export || []).length ? d.export : (d.status === 'ready' ? (d.cas || []).map(c => ({ ca_id: c.id, name: c.n })) : []);
   var rows = areaRows.map(e => '<tr><td><b>' + esc(e.name || e.ca_id) + '</b></td><td class="tiny">' + esc(e.ca_id) + '</td><td class="tiny">' + esc(e.version || e.smart_version || d.db_version || '') + '</td>' +
-    '<td class="tiny">' + areaContents(e) + '</td>' +
+    '<td class="tiny">' + (e.model_only ? T('dataset.modelOnly') + '<div>' + modelCounts(d.counts).join(' · ') + '</div>' : areaContents(e)) + '</td>' +
     '<td class="actions"><div class="area-actions">' + (d.status === 'ready' ? browseLink(d) : '') +   // the viewer answers 409 unless ready
     (d.extract_held || d.access === 'support' ? '' : hasBundle(e) ? ' <button class="primary" data-act="load" data-ca="' + esc(e.dir) + '"><span class="mi" aria-hidden="true">upload</span>' + T('dataset.load') + '</button>' : ' <span class="tiny">' + T('dataset.reExtractToLoad') + '</span>') + '</div></td></tr>').join('');
   return '<div class="panel"><h2>' + T('dataset.extraction') + '</h2><p>' + pill(d.status) + (times ? ' <span class="tiny">' + times + '</span>' : '') + '</p>' +
@@ -293,7 +397,7 @@ function backupPanel(d) {
     '<p>' + state + (u.present ? '' : ' ' + T('backup.reupload')) + '</p>' +
     '<p class="tiny">' + T('backup.extractedStays') + '</p>' +
     // the owner and the people it is shared with take a copy of it while it is stored; the support view does not
-    (u.present && d.access !== 'support' ? '<p><a id="downloadBackup" href="/api/datasets/' + esc(d.id) + '/upload/download" download><span class="mi" aria-hidden="true">download</span>' + T('backup.download') + '</a></p>' : '') +
+    (u.present && d.access !== 'support' ? '<p><a id="downloadBackup" href="/api/datasets/' + esc(d.id) + '/upload/download" download><span class="mi" aria-hidden="true">download</span>' + T(isModelDataset(d) ? 'dataset.downloadFiles' : 'backup.download') + '</a></p>' : '') +
     // the owner uploads it again: the same backup once it has gone, or a newer one in place of the one stored
     (d.mine ? '<div class="row"><button id="reuploadBtn"' + (d.extract_held ? ' disabled' : '') + '><span class="mi" aria-hidden="true">upload</span>' + T(u.present ? 'backup.replace' : 'backup.uploadAgain') + '</button>' +
       (u.present ? '<button id="deleteBackupBtn" class="danger"' + (d.extract_held ? ' disabled' : '') + '><span class="mi" aria-hidden="true">delete</span>' + T('backup.deleteNow') + '</button>' : '') + '</div>' : '') +
@@ -357,6 +461,12 @@ function renderDatasetPage(d, tab, extra) {
 // ---- the load page. Time is read through now(), so a test can pin it (P.now = () => ...).
 function now() { return Date.now(); }
 var STAGES = ['datamodel', 'patrol_datamodel', 'preflight', 'import'];
+// the stages a load runs: the data model alone for a load of data model files, the two data model stages for a
+// data-model-only load of a backup, all four otherwise
+function stagesOf(l) {
+  var o = l.options || {};
+  return o.model_only ? ['datamodel'] : o.scope === 'datamodel' ? STAGES.slice(0, 2) : STAGES;
+}
 var ACTIVE = ['planning', 'queued', 'running', 'continuing'];
 var FINDING_RANK = { blocking: 0, warning: 1, info: 2 };
 // the verbs that read "to create" rather than "created" while a plan has not run
@@ -464,7 +574,7 @@ function renderProgress(l, active) {
 function renderLoadPage(l, active) {
   return '<div id="loadPage">' + renderLoadTitle(l) + '<section class="panel">' + renderStages(l, active) +
     '<div id="loadFindings">' + renderFindings(l.findings, l.status) + '</div>' +
-    '<div id="loadPlan">' + (l.plan ? '<h3>' + T('plan.title') + '</h3><div class="plan">' + renderPlan(l.plan) + '</div>' : '') + '</div>' +
+    '<div id="loadPlan">' + (l.plan ? '<h3>' + T('plan.title') + '</h3><div class="plan">' + renderPlan(l.plan, !!(l.options || {}).model_only) + '</div>' : '') + '</div>' +
     '<div id="loadRangers">' + renderRangersSection(l) + '</div>' +
     '<div id="loadProgress">' + renderProgress(l, active) + '</div></section></div>';
 }
@@ -579,7 +689,7 @@ function stageLabel(status, active) { return status === 'pending' && !active ? t
 function renderStages(l, active) {
   const rows = stageRows(l);
   let html = '<table class="stagetable"><thead><tr><th>' + T('stages.colStage') + '</th><th>' + T('stages.colStatus') + '</th><th>' + T('stages.colTook') + '</th><th>' + T('stages.colWhat') + '</th></tr></thead><tbody>';
-  for (const s of ((l.options || {}).scope === 'datamodel' ? STAGES.slice(0, 2) : STAGES)) {
+  for (const s of stagesOf(l)) {
     const r = rows[s], status = r ? r.status : 'pending';
     const running = status === 'running' && active;
     const took = r && r.started_at && r.finished_at ? fmtDur((Date.parse(r.finished_at) - Date.parse(r.started_at)) / 1000) : running && r.started_at ? fmtDur(secondsSince(r.started_at)) + '…' : '';
@@ -595,7 +705,9 @@ function renderStages(l, active) {
   return html;
 }
 
-function renderPlan(plan) {
+// modelOnly: the plan of a load of data model files, which has no patrol setup and no patrols. The plan builder
+// still emits some patrol sections from its empty inputs; they are not shown.
+function renderPlan(plan, modelOnly) {
   // title: HTML. opts.noIdOnCreate: the group's creates have no identifier yet (plans saved before that rule carried a placeholder there)
   const group = (title, g, opts = {}) => {
     if (!g) return '';
@@ -630,7 +742,9 @@ function renderPlan(plan) {
   // the line's wording depends on whether the plan has a date window and patrols already imported
   const patrolsLine = p => T(p.first ? (p.already_done ? 'plan.patrolsFromDone' : 'plan.patrolsFrom') : (p.already_done ? 'plan.patrolsDone' : 'plan.patrolsLine'),
     { total: fmtNum(p.total || 0), first: p.first, last: p.last, done: fmtNum(p.already_done || 0) }, { events: tn('units.observations', p.events || 0), points: tn('units.trackPoints', p.track_points || 0) });
-  return group(T('plan.eventCategories'), plan.event_categories) + group(T('plan.eventTypes'), plan.event_types, { extra: differs() }) + group(T('plan.patrolTypes'), plan.patrol_types) +
+  const eventTypes = group(T('plan.eventCategories'), plan.event_categories) + group(T('plan.eventTypes'), plan.event_types, { extra: differs() });
+  if (modelOnly) return eventTypes;
+  return eventTypes + group(T('plan.patrolTypes'), plan.patrol_types) +
     '<div><b>' + T('plan.universalFields') + '</b> ' + esc(plan.universal_patrol_fields) + '</div>' + group(T('plan.choices'), plan.choices) + group(T('plan.subjects'), plan.subjects, { noIdOnCreate: true }) +
     '<div><b>' + T('plan.roster') + '</b> ' + rosterAdd + '</div>' +
     (!p ? '<div><b>' + T('plan.patrols') + '</b> <span class="tiny">' + T('plan.none') + '</span></div>' :

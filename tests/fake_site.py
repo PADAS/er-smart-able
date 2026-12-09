@@ -14,6 +14,7 @@ class FakeSite:
         self._types: dict[str, dict] = {}
         self._choices: dict[str, dict] = {}
         self._ids = itertools.count(1)
+        self.writes: list[tuple] = []   # (method, path) of every write, in order; any other write method fails
 
     # what a test looks at
     def event_types(self) -> dict:
@@ -42,6 +43,7 @@ class FakeSite:
         return [dict(c) for c in self._categories.values()]
 
     def post_event_category(self, data=None, **k):
+        self.writes.append(("post_event_category", None))
         self._categories[data["value"]] = dict(data)
         return dict(data)
 
@@ -51,6 +53,7 @@ class FakeSite:
         return copy.deepcopy(list(self._types.values()))
 
     def post_event_type(self, event_type=None, version="v1", **k):
+        self.writes.append(("post_event_type", None))
         if event_type["value"] in self._types:
             raise RuntimeError("duplicate key value violates unique constraint")
         rec = {
@@ -62,6 +65,7 @@ class FakeSite:
         return dict(rec)
 
     def patch_event_type(self, event_type=None, version="v1", **k):
+        self.writes.append(("patch_event_type", None))
         rec = next(t for t in self._types.values() if t["id"] == event_type["id"])
         rec.update(copy.deepcopy(event_type))
         return dict(rec)
@@ -75,11 +79,13 @@ class FakeSite:
         return {"count": len(rows), "next": None, "results": rows}
 
     def _post(self, path=None, payload=None, **k):
+        self.writes.append(("_post", path))
         rec = {**payload, "id": f"ch-{next(self._ids)}"}
         self._choices[rec["id"]] = rec
         return dict(rec)
 
     def _patch(self, path=None, payload=None, **k):
+        self.writes.append(("_patch", path))
         rec = self._choices[path.rsplit("/", 1)[-1]]
         rec.update(payload)
         return dict(rec)

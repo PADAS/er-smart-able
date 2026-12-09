@@ -491,3 +491,135 @@ def test_an_encrypted_file_whose_iv_begins_as_an_image_does_is_still_decrypted(t
     for plain in (photo, doc, b"\x89PNG\r\n\x1a\n" + b"x" * 40, b"GIF89a" + b"y" * 58):
         assert job.decrypt_attachment(plain, CA) == plain
     assert job.decrypt_attachment(b"\xff\xd8 two bytes are not enough" + b"z" * 13, CA) is None, "not an image, and not a whole number of blocks"
+
+
+# --- a model dataset: model files read and written out, with no extraction ---
+
+DM = ('<DataModel xmlns="http://www.smartconservationsoftware.org/xml/1.1/datamodel"><languages><languages code="en"/></languages>'
+      '<attributes><attribute key="armed" isrequired="false" type="BOOLEAN"/></attributes>'
+      '<categories><category key="threats" ismultiple="false" isactive="true"/></categories></DataModel>')
+
+
+class UploadedZipStore(FakeStore):
+    """The fake store, holding a real zip as the upload and listing what is published."""
+
+    def __init__(self, tmp_path, files, doc):
+        super().__init__()
+        import zipfile
+        self.zip = tmp_path / "stored.zip"
+        with zipfile.ZipFile(self.zip, "w") as z:
+            for n, d in files.items():
+                z.writestr(n, d)
+        self.doc = {"source_name": "m.zip", **doc}
+        self.site, self.export = [], []
+
+    def open_upload(self, id, name):
+        return open(self.zip, "rb")
+
+    def fetch_upload(self, id, name, dest):
+        import shutil
+        dest.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(self.zip, dest / name)
+        return dest / name
+
+    def put_site(self, id, site):
+        self.site = sorted(p.relative_to(site).as_posix() for p in Path(site).rglob("*") if p.is_file())
+
+    def put_export(self, id, export_dir):
+        self.export = sorted(p.relative_to(export_dir).as_posix() for p in Path(export_dir).rglob("*") if p.is_file())
+
+
+def no_popen(*a, **k):
+    raise AssertionError("the extraction script was started")
+
+
+def test_a_model_dataset_is_taken_in_without_the_script(run, tmp_path):
+    store = UploadedZipStore(tmp_path, {"dm.xml": DM, "__MACOSX/._dm.xml": "x"}, {"kind": "model", "ca_id": "ALPHA"})
+    assert run(store, None, popen=no_popen) == 0
+    assert store.doc["status"] == "ready" and store.doc["db_version"] is None
+    assert store.doc["export"][0]["model_only"] is True
+    assert "categories" in store.doc["counts"] and "patrols" not in store.doc["counts"]
+    assert "data/meta.json" in store.site and "export/ALPHA/datamodel.xml" in store.site
+    assert "ALPHA/datamodel.xml" in store.export
+
+
+def test_a_refused_model_upload_fails_with_its_message(run, tmp_path):
+    store = UploadedZipStore(tmp_path, {"a.xml": DM, "b.xml": DM}, {"kind": "model", "ca_id": "ALPHA"})
+    assert run(store, None, popen=no_popen) != 0
+    assert store.doc["status"] == "failed" and "more than one data model" in store.doc["error"]
+    assert store.site == [] and store.export == []
+
+
+def test_a_backup_uploaded_to_a_model_dataset_fails_with_what_to_do(run, tmp_path):
+    store = UploadedZipStore(tmp_path, {"service.properties": "x", "seg0/x": "x", "dm.xml": DM}, {"kind": "model", "ca_id": "ALPHA"})
+    assert run(store, None, popen=no_popen) != 0
+    assert store.doc["status"] == "failed" and store.doc["error"].endswith("Upload it as a backup, in a new dataset.")
+
+
+def test_model_files_uploaded_as_a_backup_fail_with_what_to_do(run, tmp_path):
+    store = UploadedZipStore(tmp_path, {"dm.xml": DM}, {})
+    assert run(store, None, popen=no_popen) != 0
+    assert store.doc["status"] == "failed"
+    assert store.doc["error"] == "These are data model files. Upload them as data model files, in a new dataset."
+
+
+def test_a_real_backup_is_not_stopped_by_that_check(run, tmp_path):
+    store = UploadedZipStore(tmp_path, {"service.properties": "x", "seg0/x": "x", "notes.xml": "<a/>"}, {})
+    assert run(store, FakeProc(["ok"])) == 0
+    assert store.doc["status"] == "ready"
+
+
+def test_the_log_names_ignored_files(run, tmp_path):
+    store = UploadedZipStore(tmp_path, {"dm.xml": DM, "readme.txt": "hi"}, {"kind": "model", "ca_id": "ALPHA"})
+    assert run(store, None, popen=no_popen) == 0
+    assert "readme.txt" in store.doc["log_tail"]
+
+
+def test_a_zip_of_unrelated_xml_uploaded_as_a_backup_is_not_stopped_by_the_check(run, tmp_path):
+    store = UploadedZipStore(tmp_path, {"pom.xml": "<project/>"}, {})
+    assert run(store, FakeProc(["ok"])) == 0
+    assert store.doc["status"] == "ready"
+
+
+@pytest.mark.parametrize("bad", [
+    b'<?xml version="1.0" encoding="no-such-enc"?><a/>',
+    '<?xml version="1.0" encoding="Shift_JIS"?><a/>'.encode("shift_jis"),
+])
+def test_a_zip_of_an_unreadable_xml_without_kind_goes_on_to_the_extraction(run, tmp_path, bad):
+    store = UploadedZipStore(tmp_path, {"x.xml": bad}, {})
+    started = []
+
+    def popen(*a, **k):
+        started.append(a)
+        return FakeProc(["ok"])
+    assert run(store, None, popen=popen) == 0
+    assert started, "the existing extraction was started"
+    assert store.doc["status"] == "ready"
+
+
+# --- a model dataset's upload is read where it is stored ---
+
+class NoDownloadStore(UploadedZipStore):
+    """A store whose upload cannot be copied whole: a zip sent as model files may be a backup of many GB."""
+
+    def fetch_upload(self, id, name, dest):
+        raise AssertionError("the upload was downloaded whole")
+
+
+def test_a_model_dataset_is_read_from_storage_without_a_copy(run, tmp_path):
+    store = NoDownloadStore(tmp_path, {"dm.xml": DM}, {"kind": "model", "ca_id": "ALPHA"})
+    assert run(store, None, popen=no_popen) == 0
+    assert store.doc["status"] == "ready"
+
+
+def test_a_backup_sent_as_model_files_is_refused_without_a_copy(run, tmp_path):
+    store = NoDownloadStore(tmp_path, {"service.properties": "x", "seg0/x": "x" * 100000}, {"kind": "model", "ca_id": "ALPHA"})
+    assert run(store, None, popen=no_popen) != 0
+    assert store.doc["status"] == "failed" and store.doc["error"].endswith("Upload it as a backup, in a new dataset.")
+
+
+def test_an_upload_that_is_no_zip_is_refused_without_a_copy(run, tmp_path):
+    store = NoDownloadStore(tmp_path, {"dm.xml": DM}, {"kind": "model", "ca_id": "ALPHA"})
+    store.zip.write_bytes(b"not a zip at all")
+    assert run(store, None, popen=no_popen) != 0
+    assert store.doc["status"] == "failed" and "not a readable zip" in store.doc["error"]
