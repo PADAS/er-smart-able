@@ -545,7 +545,8 @@ function uploadDialog() {
   // the choice of what is uploaded: data model files take the area's code, and several files or one .zip
   form.querySelectorAll('input[name="dsKind"]').forEach(r => { r.onchange = () => {
     const model = isModel(), file = $('#dsFile', form), field = model ? 'upload.modelFiles' : 'upload.file';
-    $('#dsCaRow', form).hidden = !model; $('#dsCa', form).required = model;
+    // a hidden field is disabled: the browser does not validate it, so a code typed for model files cannot block a backup
+    $('#dsCaRow', form).hidden = !model; $('#dsCa', form).required = model; $('#dsCa', form).disabled = !model;
     $('label[for="dsPick"]', form).textContent = t(field);
     $('#dsPick', form).textContent = t(model ? 'upload.chooseFiles' : 'upload.choose');
     $('#dsFileHint', form).textContent = t(model ? 'upload.modelFilesHint' : 'upload.fileHint');

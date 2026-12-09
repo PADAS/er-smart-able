@@ -172,7 +172,7 @@ function uploadFormBody() {
       '<label class="choice"><input type="radio" name="dsKind" value="backup" checked>' + T('upload.kindBackup') + '</label>' +
       '<label class="choice"><input type="radio" name="dsKind" value="model">' + T('upload.kindModel') + '</label></div>' +
     hintField('upload.name', 'dsName', '<input type="text" id="dsName" required placeholder="' + T('upload.namePlaceholder') + '">') +
-    '<div id="dsCaRow" hidden>' + hintField('upload.caId', 'dsCa', '<input type="text" id="dsCa" maxlength="30" pattern="[A-Za-z0-9_\\-]{2,30}" aria-describedby="dsCaHint">') +
+    '<div id="dsCaRow" hidden>' + hintField('upload.caId', 'dsCa', '<input type="text" id="dsCa" disabled maxlength="30" pattern="[A-Za-z0-9_\\-]{2,30}" aria-describedby="dsCaHint">') +
       '<p id="dsCaHint" class="tiny">' + T('upload.caIdHint') + '</p></div>' +
     filePicker(false) + uploadButtons() + '</form>';
 }

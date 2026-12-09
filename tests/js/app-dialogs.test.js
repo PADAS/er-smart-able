@@ -166,6 +166,19 @@ test('uploading data model files: two .xml files are packed into "<name>.zip" an
   assert.ok(calls.some(c => c.url === '/api/datasets/n1/extract' && c.method === 'POST'));
   assert.deepEqual(alerts, []);
 });
+test('uploading: the code field is disabled while its row is hidden, so a code typed for model files cannot block a backup', () => {
+  const { ctx, dom } = boot();
+  ctx.uploadDialog();
+  const radios = dom.querySelectorAll('input[name="dsKind"]');
+  dom.checked = 'model'; radios[1].onchange();
+  dom.querySelector('#dsCa').value = 'not a code!';
+  dom.checked = 'backup'; radios[0].onchange();
+  assert.equal(dom.querySelector('#dsCaRow').hidden, true);
+  assert.equal(dom.querySelector('#dsCa').disabled, true, 'a disabled control is not validated');
+  dom.checked = 'model'; radios[1].onchange();
+  assert.equal(dom.querySelector('#dsCaRow').hidden, false);
+  assert.equal(dom.querySelector('#dsCa').disabled, false); assert.equal(dom.querySelector('#dsCa').required, true);
+});
 test('uploading data model files: a mix of .zip and .xml is refused in the dialog, and nothing is sent', async () => {
   const { ctx, dom, calls } = boot();
   ctx.uploadDialog();
