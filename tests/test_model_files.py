@@ -316,3 +316,17 @@ def test_the_same_models_again_keep_their_uuids(tmp_path):
         e = write_dataset(up, "MYCA", out, _index(tmp_path))["export"][0]
         runs.append((e["configurable_models"], sorted(f.name for f in (out / "export" / "MYCA").iterdir())))
     assert runs[0] == runs[1]
+
+
+def test_holds_model_xml_reads_an_open_file_or_a_zip(tmp_path):
+    p = make_zip(tmp_path, {"a/dm.xml": "<x/>"})
+    with open(p, "rb") as f:
+        assert holds_model_xml(f)
+    with zipfile.ZipFile(p) as z:
+        assert holds_model_xml(z)
+    q = make_zip(tmp_path, {"n.txt": "x"}, name="n.zip")
+    with open(q, "rb") as f:
+        assert not holds_model_xml(f)
+    with open(tmp_path / "n.zip", "rb") as f:
+        f.seek(5)
+        assert not holds_model_xml(io.BytesIO(b"not a zip"))

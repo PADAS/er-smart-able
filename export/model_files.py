@@ -81,14 +81,21 @@ def _is_junk(name: str) -> bool:
     return parts[-1].startswith("._") or "__MACOSX" in parts[:-1]
 
 
-def holds_model_xml(zip_path: Path) -> bool:
-    """Whether the zip holds at least one .xml file that is not macOS metadata."""
+def holds_model_xml(source) -> bool:
+    """Whether the zip holds at least one .xml file that is not macOS metadata. `source` is a path,
+    an open seekable file or a ZipFile; only the zip's directory is read."""
     try:
-        with zipfile.ZipFile(zip_path) as z:
-            return any(not i.is_dir() and i.filename.lower().endswith(".xml") and not _is_junk(i.filename)
-                       for i in z.infolist())
+        if isinstance(source, zipfile.ZipFile):
+            return _lists_xml(source)
+        with zipfile.ZipFile(source) as z:
+            return _lists_xml(z)
     except (zipfile.BadZipFile, OSError):
         return False
+
+
+def _lists_xml(z: zipfile.ZipFile) -> bool:
+    return any(not i.is_dir() and i.filename.lower().endswith(".xml") and not _is_junk(i.filename)
+               for i in z.infolist())
 
 
 def _collect(z: zipfile.ZipFile, prefix: str, depth: int, found: List[tuple], ignored: List[str]) -> None:

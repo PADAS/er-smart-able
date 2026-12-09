@@ -23,6 +23,9 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from store import INCIDENT_FILES_INDEX, ROOT, get_store, is_incident_site_file, now, upload_object  # noqa: E402
 
+sys.path.insert(0, str(ROOT))   # the export package, which sits beside web/ in the image
+from export.model_files import ModelRefusal, holds_model_xml, is_backup, read_upload, write_dataset  # noqa: E402
+
 
 # what kind of file an attachment is, by its name's ending: the kinds the Overview counts
 FILE_KINDS = {"image": ("jpg", "jpeg", "png", "gif", "bmp", "tif", "tiff", "webp", "heic", "heif"), "pdf": ("pdf",),
@@ -341,6 +344,46 @@ def fetch_source(store, dataset_id: str, doc: dict, dest_dir: Path) -> Path:
     return store.fetch_upload(dataset_id, obj, dest_dir)
 
 
+MODEL_FILES_AS_BACKUP = "These are data model files. Upload them as data model files, in a new dataset."
+
+
+def upload_is_model_files(store, dataset_id: str, doc: dict) -> bool:
+    """Whether the stored zip holds model XML and is not a SMART backup. Only its directory is read,
+    from storage: a backup can be many GB."""
+    import zipfile
+    obj = upload_object(doc)
+    if not str(obj).lower().endswith(".zip"):
+        return False
+    with store.open_upload(dataset_id, obj) as f:
+        if not zipfile.is_zipfile(f):
+            return False
+        with zipfile.ZipFile(f) as z:
+            return not is_backup(z.namelist()) and holds_model_xml(z)
+
+
+def take_in_model(store, dataset_id: str, doc: dict, work: Path) -> int:
+    """A model dataset: the uploaded model files are read and written out as an export and a site.
+    No extraction runs. A zip that is not model files fails with its message, and nothing is published."""
+    src = store.fetch_upload(dataset_id, upload_object(doc), work / "in")
+    try:
+        upload = read_upload(src)
+    except ModelRefusal as e:
+        store.update(dataset_id, status="failed", error=str(e), finished_at=now())
+        return 1
+    log = [f"ignored {name}" for name in upload.ignored]
+    for line in log:
+        print(line, flush=True)
+    result = write_dataset(upload, doc["ca_id"], work / "out", ROOT / "browse" / "index.html")
+    print("publishing site", flush=True)
+    store.put_site(dataset_id, work / "out" / "site")
+    print("publishing export", flush=True)
+    store.put_export(dataset_id, work / "out" / "export")
+    print("done", flush=True)
+    store.update(dataset_id, status="ready", log_tail=tail_of(log + ["done"]), export=result["export"], cas=result["cas"],
+                 db_version=None, counts=result["counts"], finished_at=now())
+    return 0
+
+
 def main(dataset_id: str) -> int:
     # a TERM (the local backend's timeout, Cloud Run's) unwinds through the finally below, which stops the tree
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
@@ -355,6 +398,11 @@ def main(dataset_id: str) -> int:
     log_lines = []
     proc = None
     try:
+        if doc.get("kind") == "model":
+            return take_in_model(store, dataset_id, doc, work)
+        if upload_is_model_files(store, dataset_id, doc):
+            store.update(dataset_id, status="failed", error=MODEL_FILES_AS_BACKUP, finished_at=now())
+            return 1
         src = fetch_source(store, dataset_id, doc, work / "in")
         # incident attachments are not unpacked here (store_incident_files): the export is told not to look for them
         env = {**os.environ, "SMART_ABLE_WORK": str(work / "out"), "SMART_ABLE_INCIDENT_FILES": "apart"}
