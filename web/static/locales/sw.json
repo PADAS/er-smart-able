@@ -681,6 +681,8 @@
     "dataset_not_found": "Seti ya data haipatikani",
     "owner_only": "Ni mmiliki tu anayeweza kufanya hivyo",
     "upload_not_zip": "Pakia chelezo ya SMART au faili iliyohamishwa ya eneo la hifadhi (export) kama .zip",
+    "upload_not_model": "Pakia faili za moduli data kama .zip moja",
+    "ca_id_invalid": "Msimbo wa eneo la hifadhi lazima uwe na herufi, tarakimu, '-' au '_' 2 hadi 30",
     "upload_direct": "Kwenye usakinishaji huu, upakiaji unaenda moja kwa moja kwenye hifadhi ya faili",
     "load_running": "Subiri kwanza uingizaji unaoendelea usimame",
     "upload_incomplete": "Upakiaji haupo au haujakamilika; pakia chelezo tena",

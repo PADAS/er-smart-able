@@ -681,6 +681,8 @@
     "dataset_not_found": "Conjunto de datos no encontrado",
     "owner_only": "Solo el propietario puede hacer eso",
     "upload_not_zip": "Suba una copia de seguridad de SMART o una exportación de área de conservación como .zip",
+    "upload_not_model": "Suba los archivos del modelo de datos como un solo .zip",
+    "ca_id_invalid": "El código del área de conservación debe tener de 2 a 30 letras, dígitos, '-' o '_'",
     "upload_direct": "En esta instalación, los archivos se suben directamente al almacenamiento",
     "load_running": "Espere primero a que se detenga la carga en curso",
     "upload_incomplete": "La subida falta o está incompleta; suba otra vez la copia de seguridad",

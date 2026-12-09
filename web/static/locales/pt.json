@@ -681,6 +681,8 @@
     "dataset_not_found": "Conjunto de dados não encontrado",
     "owner_only": "Só o proprietário pode fazer isso",
     "upload_not_zip": "Envie um backup do SMART ou uma exportação de área de conservação como .zip",
+    "upload_not_model": "Envie os arquivos do modelo de dados em um único .zip",
+    "ca_id_invalid": "O código da área de conservação deve ter de 2 a 30 letras, dígitos, '-' ou '_'",
     "upload_direct": "Nesta implantação, os envios vão direto para o armazenamento",
     "load_running": "Espere primeiro a carga em andamento parar",
     "upload_incomplete": "O envio está ausente ou incompleto; envie o backup novamente",

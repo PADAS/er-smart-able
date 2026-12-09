@@ -38,7 +38,7 @@ import os
 import re
 import time
 from pathlib import Path
-from typing import List, Optional
+from typing import List, Literal, Optional
 
 from fastapi import Depends, FastAPI, Query, Request, Response
 from fastapi.exceptions import RequestValidationError
@@ -93,6 +93,8 @@ class DatasetCreate(BaseModel):
     filename: str
     size: int = 0
     content_type: str = "application/zip"
+    kind: Optional[Literal["model"]] = None
+    ca_id: Optional[str] = None
 
 
 class DatasetReupload(BaseModel):
@@ -111,7 +113,7 @@ class SessionRequest(BaseModel):
 
 def _public(doc: dict, user: dict) -> dict:
     return {k: doc.get(k) for k in ("id", "name", "owner_email", "shared_with", "status", "created_at", "uploaded_at", "updated_at", "started_at", "finished_at",
-                                    "source_name", "source_size", "cas", "db_version", "counts", "error", "export")} | {
+                                    "source_name", "source_size", "cas", "db_version", "counts", "error", "export", "kind", "ca_id")} | {
         "mine": is_owner(doc, user), "access": access(doc, user), "extract_held": extract_in_progress(doc)}
 
 
@@ -203,15 +205,27 @@ async def list_datasets(everyone: bool = Query(False, alias="all"), user=Depends
     return [_public(d, user) for d in docs]
 
 
+UPLOAD_NOT_MODEL = "Upload the data model files as one .zip"
+CA_ID_INVALID = "The conservation area code must be 2-30 letters, digits, '-' or '_'"
+
+
 @app.post("/api/datasets", status_code=201)
 async def create_dataset(req: DatasetCreate, user=Depends(current_user)):
     name = req.name.strip() or Path(req.filename).stem
-    if not re.search(r"\.(zip|bak)$", req.filename, re.I):
+    extra = {}
+    if req.kind == "model":
+        ca_id = (req.ca_id or "").strip()
+        if not EVENT_CATEGORY.fullmatch(ca_id):
+            raise ApiError(400, "ca_id_invalid", CA_ID_INVALID)
+        if not req.filename.lower().endswith(".zip"):
+            raise ApiError(400, "upload_not_model", UPLOAD_NOT_MODEL)
+        extra = {"kind": "model", "ca_id": ca_id}
+    elif not re.search(r"\.(zip|bak)$", req.filename, re.I):
         raise ApiError(400, "upload_not_zip", "Upload a SMART backup or Conservation Area export as a .zip")
     store = get_store()
     id = store.create({"name": name, "owner_uid": user["uid"], "owner_email": user["email"], "shared_with": [],
                        "status": "uploading", "created_at": now(), "updated_at": now(),
-                       "source_name": stored_name(req.filename), "source_size": req.size})
+                       "source_name": stored_name(req.filename), "source_size": req.size, **extra})
     return {"id": id, "upload": store.upload_target(id, stored_name(req.filename), req.content_type)}
 
 
@@ -221,8 +235,11 @@ async def reupload(id: str, req: DatasetReupload, user=Depends(current_user)):
     deleted, or a newer one. This only says where to send it, and each attempt is sent to a name of its
     own (pending_object), never over a stored file. It is pending until an extraction is asked for and
     finds it stored (extract), so an upload that is abandoned changes nothing."""
-    _load(id, user, owner=True)
-    if not re.search(r"\.(zip|bak)$", req.filename, re.I):
+    doc = _load(id, user, owner=True)
+    if doc.get("kind") == "model":
+        if not req.filename.lower().endswith(".zip"):
+            raise ApiError(400, "upload_not_model", UPLOAD_NOT_MODEL)
+    elif not re.search(r"\.(zip|bak)$", req.filename, re.I):
         raise ApiError(400, "upload_not_zip", "Upload a SMART backup or Conservation Area export as a .zip")
     store = get_store()
     # what the extraction that follows would be refused for: said now, not after the file has been sent

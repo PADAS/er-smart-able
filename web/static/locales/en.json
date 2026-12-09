@@ -681,6 +681,8 @@
     "dataset_not_found": "Dataset not found",
     "owner_only": "Only the owner can do that",
     "upload_not_zip": "Upload a SMART backup or Conservation Area export as a .zip",
+    "upload_not_model": "Upload the data model files as one .zip",
+    "ca_id_invalid": "The conservation area code must be 2-30 letters, digits, '-' or '_'",
     "upload_direct": "Uploads go straight to storage on this deployment",
     "load_running": "Wait for the running load to stop first",
     "upload_incomplete": "The upload is missing or incomplete; upload the backup again",
