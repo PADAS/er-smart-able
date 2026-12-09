@@ -80,7 +80,7 @@ Un chargement ultérieur dans le même site peut élargir la période ou ajouter
 Un chargement d'un jeu de données **Modèle de données seulement** n'a qu'une étape, **Types d'événement**. Il crée les types d'événement, leurs choix de listes déroulantes et la catégorie d'événements, et rien d'autre : ni types de patrouille, ni champs universels de patrouille, ni écogardes, ni effectif, ni patrouilles. La fenêtre de chargement ne demande ni ce qu'il faut charger, ni le groupe des écogardes, ni les dates.
 
 - Chaque modèle configurable est un chargement à part, comme pour une sauvegarde. Six modèles font six chargements, chacun dans son propre ensemble de types d'événement.
-- Vos fichiers arrivent dans EarthRanger exactement tels que vous les avez téléversés.
+- Rien n'est modifié dans vos fichiers en chemin : les types d'événement sont créés à partir d'eux exactement tels que vous les avez téléversés.
 - Une sauvegarde complète ou un export de zone de conservation de la même zone, téléversé plus tard, est un **nouveau jeu de données**. Son chargement dans le même site retrouve les mêmes types d'événement, tant que le nom de l'**ensemble de types d'événement** et la catégorie d'événements restent tels quels. Avec **Les laisser tels quels**, il les conserve et ne crée que ce qui manque ; son plan liste ceux qui diffèrent. Si quelqu'un donne à l'un des deux chargements un autre nom d'ensemble ou une autre catégorie, le plan montre les types d'événement comme nouveaux : c'est le signe qu'il faut s'arrêter et vérifier.
 
 ## Longues exécutions et reprise

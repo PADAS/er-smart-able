@@ -80,7 +80,7 @@ Uingizaji wa baadaye kwenye tovuti ileile unaweza kupanua kipindi au kuongeza do
 Uingizaji wa seti ya data ya **Moduli data pekee** una hatua moja, **Aina za matukio**. Unaunda aina za matukio, chaguo zake za orodha na kategoria ya matukio, na hakuna kingine: hakuna aina za doria, sehemu za jumla za doria, askari, orodha ya doria wala doria. Dirisha la uingizaji halioulizi cha kuingiza, kundi la askari wala tarehe.
 
 - Kila moduli iliyosanidiwa ni uingizaji wake, kama ilivyo kwa chelezo. Moduli sita ni uingizaji sita, kila mmoja katika kundi lake la aina za matukio.
-- Faili zako zinafika EarthRanger kama ulivyozipakia.
+- Hakuna kinachobadilishwa katika faili zako njiani: aina za matukio zinaundwa kutoka kwazo kama ulivyozipakia.
 - Chelezo kamili au faili iliyohamishwa ya eneo la hifadhi la eneo hilo hilo, ukiipakia baadaye, ni **seti mpya ya data**. Uingizaji wake kwenye tovuti ile ile unapata aina zile zile za matukio, mradi jina la **kundi la aina za matukio** na kategoria ya matukio vibaki kama vilivyo. Kwa **Ziache kama zilivyo** inazihifadhi na kuunda tu zinazokosekana; mpango wake unaorodhesha zinazotofautiana. Mtu akitoa uingizaji mmoja jina jingine la kundi au kategoria nyingine, mpango unaonyesha aina za matukio kama mpya: hiyo ni ishara ya kusimama na kukagua.
 
 ## Utekelezaji mrefu na mwendelezo

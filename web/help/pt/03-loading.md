@@ -80,7 +80,7 @@ Uma carga posterior no mesmo site pode ampliar o intervalo ou acrescentar as pat
 Uma carga de um conjunto de dados **Só o modelo de dados** tem uma única etapa, **Tipos de evento**. Ela cria os tipos de evento, suas opções de lista suspensa e a categoria de eventos, e nada mais: nada de tipos de patrulha, campos universais de patrulha, guarda-parques, escala ou patrulhas. A janela de carga não pergunta o que carregar, nem o grupo de guarda-parques nem as datas.
 
 - Cada modelo configurável é uma carga à parte, como em um backup. Seis modelos são seis cargas, cada uma em seu próprio grupo de tipos de evento.
-- Seus arquivos chegam ao EarthRanger exatamente como você os enviou.
+- Nada nos seus arquivos é alterado no caminho: os tipos de evento são criados a partir deles exatamente como você os enviou.
 - Um backup completo ou uma exportação de Área de Conservação da mesma área, enviada depois, é um **novo conjunto de dados**. A carga dele no mesmo site encontra os mesmos tipos de evento, desde que o nome do **grupo de tipos de evento** e a categoria de eventos fiquem como estão. Com **Deixá-los como estão** ela os mantém e cria só o que falta; o plano dela lista os que diferem. Se alguém der a uma das duas cargas outro nome de grupo ou outra categoria, o plano mostra os tipos de evento como novos: é o sinal para parar e conferir.
 
 ## Execuções longas e continuação
