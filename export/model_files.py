@@ -9,11 +9,13 @@ from __future__ import annotations
 
 import io
 import json
+import lzma
 import shutil
 import unicodedata
 import uuid
 import xml.etree.ElementTree as ET
 import zipfile
+import zlib
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from typing import Iterable, List, Optional
@@ -81,7 +83,9 @@ def _is_junk(name: str) -> bool:
     return parts[-1].startswith("._") or "__MACOSX" in parts[:-1]
 
 
-MAX_MODEL_BYTES = 50 * 1024 * 1024   # a model file larger than this is not read to find its root
+MAX_MODEL_BYTES = 50 * 1024 * 1024   # a model file larger than this is not read to find its root, nor taken in
+MAX_TOTAL_BYTES = 4 * MAX_MODEL_BYTES  # what the intake reads of one upload, all files together, uncompressed
+MAX_DEPTH = 100                        # element nesting; the builders below walk the trees recursively
 
 
 def holds_model_xml(source) -> bool:
@@ -112,7 +116,34 @@ def _lists_model(z: zipfile.ZipFile) -> bool:
                for i in z.infolist())
 
 
-def _collect(z: zipfile.ZipFile, prefix: str, depth: int, found: List[tuple], ignored: List[str]) -> None:
+def _mb(n: int) -> str:
+    return f"{n / (1024 * 1024):g}"
+
+
+def _read(z: zipfile.ZipFile, info: zipfile.ZipInfo, read_so_far: List[int]) -> bytes:
+    """The entry's bytes, once its declared size is known to be within the caps. zipfile never returns
+    more than the declared size, so the declared sizes bound what is held in memory."""
+    base = _parts(info.filename)[-1]
+    if info.file_size > MAX_MODEL_BYTES:
+        raise ModelRefusal(f"{base} is larger than {_mb(MAX_MODEL_BYTES)} MB uncompressed, "
+                           "too large to be a data model file.")
+    read_so_far[0] += info.file_size
+    if read_so_far[0] > MAX_TOTAL_BYTES:
+        raise ModelRefusal(f"The files to read in the zip add up to more than {_mb(MAX_TOTAL_BYTES)} MB "
+                           "uncompressed, too large to be a set of data model files.")
+    try:
+        return z.read(info)
+    except NotImplementedError:   # a compression method zipfile cannot read; a RuntimeError, so caught first
+        raise ModelRefusal(f"{base} is compressed in a way that cannot be read. "
+                           "Make the zip again with ordinary (deflate) compression.")
+    except RuntimeError:   # zipfile's refusal of an encrypted entry
+        raise ModelRefusal(f"{base} is protected by a password in the zip. Make the zip again without a password.")
+    except (zlib.error, lzma.LZMAError, zipfile.BadZipFile, EOFError, OSError):
+        raise ModelRefusal(f"{base} is damaged in the zip and cannot be read. Make the zip again.")
+
+
+def _collect(z: zipfile.ZipFile, prefix: str, depth: int, found: List[tuple], ignored: List[str],
+             read_so_far: List[int]) -> None:
     for info in z.infolist():
         if info.is_dir():
             continue
@@ -122,11 +153,12 @@ def _collect(z: zipfile.ZipFile, prefix: str, depth: int, found: List[tuple], ig
         if _is_junk(name):
             ignored.append(shown)
         elif low.endswith(".xml"):
-            found.append((_parts(name)[-1], z.read(info)))
+            found.append((_parts(name)[-1], _read(z, info, read_so_far)))
         elif low.endswith(".zip") and depth == 0:
+            data = _read(z, info, read_so_far)
             try:
-                with zipfile.ZipFile(io.BytesIO(z.read(info))) as inner:
-                    _collect(inner, shown + "/", depth + 1, found, ignored)
+                with zipfile.ZipFile(io.BytesIO(data)) as inner:
+                    _collect(inner, shown + "/", depth + 1, found, ignored, read_so_far)
             except zipfile.BadZipFile:
                 raise ModelRefusal(f"{_parts(name)[-1]} is not a readable zip file.")
         else:
@@ -137,11 +169,11 @@ def _label(root: ET.Element, default: Optional[str], filename: str) -> str:
     names = [e for e in root if local(e.tag) == "name"]
     if default:
         for e in names:
-            if e.get("language_code") == default and e.get("value"):
-                return e.get("value")
+            if e.get("language_code") == default and (e.get("value") or "").strip():
+                return e.get("value").strip()
     for e in names:
-        if e.get("value"):
-            return e.get("value")
+        if (e.get("value") or "").strip():
+            return e.get("value").strip()
     return PurePosixPath(filename).stem
 
 
@@ -176,6 +208,16 @@ def _dm_keys(root: ET.Element) -> tuple:
     return cats, attrs
 
 
+def _depth(root: ET.Element) -> int:
+    """How deeply elements nest, counted without recursion."""
+    deepest, stack = 0, [(root, 1)]
+    while stack:
+        e, d = stack.pop()
+        deepest = max(deepest, d)
+        stack.extend((c, d + 1) for c in e)
+    return deepest
+
+
 def read_upload(zip_path: Path) -> ModelUpload:
     try:
         with zipfile.ZipFile(zip_path) as z:
@@ -183,7 +225,7 @@ def read_upload(zip_path: Path) -> ModelUpload:
                 raise ModelRefusal("This zip is a SMART backup, not a set of data model files. Upload it as a backup.")
             found: List[tuple] = []
             ignored: List[str] = []
-            _collect(z, "", 0, found, ignored)
+            _collect(z, "", 0, found, ignored, [0])
     except zipfile.BadZipFile:
         raise ModelRefusal("The upload is not a readable zip file.")
 
@@ -194,6 +236,10 @@ def read_upload(zip_path: Path) -> ModelUpload:
             root = ET.fromstring(data)
         except ET.ParseError:
             raise ModelRefusal(f"{name} is not well-formed XML.")
+        except (LookupError, ValueError):   # an unknown encoding, or a multi-byte one expat cannot read
+            raise ModelRefusal(f"{name} is in a text encoding that cannot be read. Save it as UTF-8.")
+        if _depth(root) > MAX_DEPTH:
+            raise ModelRefusal(f"{name} is nested too deeply (more than {MAX_DEPTH} levels) to be a data model file.")
         kind = local(root.tag)
         mf = ModelFile(name, data, root)
         if kind == "DataModel":
@@ -212,6 +258,9 @@ def read_upload(zip_path: Path) -> ModelUpload:
     languages = _dm_languages(dm.root)
     if not languages:
         raise ModelRefusal(f"The data model {dm.name} lists no languages.")
+    for e in dm.root.iter():
+        if local(e.tag) in ("category", "attribute") and e.get("key") is None:
+            raise ModelRefusal(f"The data model {dm.name} cannot be read: a {local(e.tag)} has no key.")
     cat_keys, attr_keys = _dm_keys(dm.root)
 
     models: List[ConfigurableModel] = []
@@ -278,7 +327,11 @@ def _bare(u: Optional[str]) -> Optional[str]:
 
 
 def _number(text: Optional[str]) -> Optional[float]:
-    return float(text) if text is not None and text.strip() else None
+    """A display-only bound: a value that is not a number is shown as none."""
+    try:
+        return float(text) if text is not None and text.strip() else None
+    except ValueError:
+        return None
 
 
 def _coverage(root: ET.Element, languages: List[str], default: str) -> List[dict]:

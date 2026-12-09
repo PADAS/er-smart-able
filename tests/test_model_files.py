@@ -339,3 +339,166 @@ def test_holds_model_xml_skips_an_entry_too_large_to_be_a_model(tmp_path, monkey
 
 def test_holds_model_xml_is_false_for_a_file_that_is_not_a_zip():
     assert not holds_model_xml(io.BytesIO(b"not a zip"))
+
+
+# --- what the intake reads is bounded by declared sizes ---
+
+MB = 1024 * 1024
+
+
+def _zeros_zip(path, files):
+    """A deflated zip: large payloads of zeros compress to almost nothing."""
+    with zipfile.ZipFile(path, "w", compression=zipfile.ZIP_DEFLATED) as z:
+        for n, d in files.items():
+            z.writestr(n, d)
+    return path
+
+
+def _inner_zip(files):
+    buf = io.BytesIO()
+    _zeros_zip(buf, files)
+    return buf.getvalue()
+
+
+@pytest.fixture
+def reads(monkeypatch):
+    """The names of the zip entries read, with the cap lowered to 1 MB (and the total to 4 MB)."""
+    import export.model_files as mf
+    monkeypatch.setattr(mf, "MAX_MODEL_BYTES", MB)
+    monkeypatch.setattr(mf, "MAX_TOTAL_BYTES", 4 * MB)
+    seen = []
+    real = zipfile.ZipFile.read
+
+    def spy(self, name, pwd=None):
+        seen.append(name.filename if isinstance(name, zipfile.ZipInfo) else name)
+        return real(self, name, pwd)
+    monkeypatch.setattr(zipfile.ZipFile, "read", spy)
+    return seen
+
+
+def test_the_total_cap_is_four_times_the_file_cap():
+    import export.model_files as mf
+    assert mf.MAX_TOTAL_BYTES == 4 * mf.MAX_MODEL_BYTES
+
+
+def test_an_oversized_xml_is_refused_by_its_declared_size_unread(tmp_path, reads):
+    p = _zeros_zip(tmp_path / "up.zip", {"dm.xml": dm_xml(), "huge.xml": b"\0" * (2 * MB)})
+    with pytest.raises(ModelRefusal, match=r"huge\.xml .*larger than 1 MB"):
+        read_upload(p)
+    assert "huge.xml" not in reads
+
+
+def test_an_oversized_inner_zip_is_refused_unread(tmp_path, reads):
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:   # stored, not compressed: the inner zip itself is ~2 MB
+        z.writestr("pad.bin", b"\0" * (2 * MB))
+    inner = buf.getvalue()
+    p = make_zip(tmp_path, {"dm.xml": dm_xml(), "inner.zip": inner})
+    with pytest.raises(ModelRefusal, match=r"inner\.zip .*larger than 1 MB"):
+        read_upload(p)
+    assert "inner.zip" not in reads
+
+
+def test_an_oversized_xml_inside_an_inner_zip_is_refused_unread(tmp_path, reads):
+    inner = _inner_zip({"huge.xml": b"\0" * (2 * MB)})
+    p = make_zip(tmp_path, {"dm.xml": dm_xml(), "inner.zip": inner})
+    with pytest.raises(ModelRefusal, match=r"huge\.xml .*larger than 1 MB"):
+        read_upload(p)
+    assert "huge.xml" not in reads
+
+
+def test_files_that_add_up_past_the_total_are_refused(tmp_path, reads):
+    # five files each under the 1 MB cap, together past the 4 MB total; one sits in an inner zip
+    pad = b"\0" * (900 * 1024)
+    inner = _inner_zip({"e.xml": pad})
+    p = _zeros_zip(tmp_path / "up.zip", {"a.xml": pad, "b.xml": pad, "c.xml": pad, "d.xml": pad, "inner.zip": inner})
+    with pytest.raises(ModelRefusal, match=r"more than 4 MB"):
+        read_upload(p)
+    assert "e.xml" not in reads
+
+
+# --- failures inside a file are refusals that name it ---
+
+def _patch(data: bytes, sig: bytes, offset: int, value: bytes) -> bytes:
+    """Set bytes at `offset` within the (single) header that starts with `sig`."""
+    at = data.index(sig) + offset
+    return data[:at] + value + data[at + len(value):]
+
+
+def test_an_unknown_encoding_is_refused(tmp_path):
+    bad = b'<?xml version="1.0" encoding="no-such-enc"?><ConfigurableModel/>'
+    with pytest.raises(ModelRefusal, match=r"cm\.xml .*encoding"):
+        read_upload(make_zip(tmp_path, {"dm.xml": dm_xml(), "cm.xml": bad}))
+
+
+def test_a_multibyte_encoding_expat_cannot_read_is_refused(tmp_path):
+    bad = '<?xml version="1.0" encoding="Shift_JIS"?><ConfigurableModel/>'.encode("shift_jis")
+    with pytest.raises(ModelRefusal, match=r"cm\.xml .*encoding"):
+        read_upload(make_zip(tmp_path, {"dm.xml": dm_xml(), "cm.xml": bad}))
+
+
+def test_nesting_too_deep_is_refused(tmp_path):
+    deep = "<category key=\"c\">" * 3000 + "</category>" * 3000
+    dm = dm_xml().replace("<categories>", "<categories>" + deep)
+    with pytest.raises(ModelRefusal, match=r"dm\.xml is nested too deeply"):
+        read_upload(make_zip(tmp_path, {"dm.xml": dm}))
+
+
+def test_an_encrypted_entry_is_refused(tmp_path):
+    # Python cannot write an encrypted entry: the encrypted flag (bit 0) is set by hand in the
+    # local header (flags at offset 6) and the central directory header (flags at offset 8)
+    data = make_zip(tmp_path, {"dm.xml": dm_xml()}).read_bytes()
+    data = _patch(data, b"PK\x03\x04", 6, b"\x01\x00")
+    data = _patch(data, b"PK\x01\x02", 8, b"\x01\x00")
+    (tmp_path / "enc.zip").write_bytes(data)
+    with pytest.raises(ModelRefusal, match=r"dm\.xml .*password"):
+        read_upload(tmp_path / "enc.zip")
+
+
+def test_an_unsupported_compression_method_is_refused(tmp_path):
+    # method 97 (WavPack), which zipfile cannot read: local header offset 8, central directory offset 10
+    data = make_zip(tmp_path, {"dm.xml": dm_xml()}).read_bytes()
+    data = _patch(data, b"PK\x03\x04", 8, b"\x61\x00")
+    data = _patch(data, b"PK\x01\x02", 10, b"\x61\x00")
+    (tmp_path / "odd.zip").write_bytes(data)
+    with pytest.raises(ModelRefusal, match=r"dm\.xml .*compress"):
+        read_upload(tmp_path / "odd.zip")
+
+
+def test_a_corrupt_compressed_stream_is_refused(tmp_path):
+    p = _zeros_zip(tmp_path / "up.zip", {"dm.xml": dm_xml()})
+    data = p.read_bytes()
+    start = 30 + len("dm.xml")   # the local header, then the name; writestr adds no extra field
+    data = data[:start] + b"\xff" + data[start + 1:]   # a deflate block of the reserved type
+    p.write_bytes(data)
+    with pytest.raises(ModelRefusal, match=r"dm\.xml .*damaged"):
+        read_upload(p)
+
+
+def test_a_minmax_that_is_not_a_number_is_shown_as_none(tmp_path):
+    from export.model_files import build_datamodel_json
+    dm = dm_xml().replace('type="BOOLEAN"/>', 'type="NUMERIC"><qa_minmax><MinValue>low</MinValue>'
+                                              '<MaxValue>12.5</MaxValue></qa_minmax></attribute>')
+    doc = build_datamodel_json(read_upload(make_zip(tmp_path, {"dm.xml": dm})), "MYCA")
+    assert doc["attributes"]["armed"]["min"] is None and doc["attributes"]["armed"]["max"] == 12.5
+
+
+# --- well-formed but malformed ---
+
+def test_a_blank_model_name_falls_back_to_the_file_name(tmp_path):
+    up = read_upload(make_zip(tmp_path, {"dm.xml": dm_xml(), "patrol_form.xml": cm_xml(label="   ")}))
+    assert up.models[0].label == "patrol_form"
+
+
+def test_a_model_name_is_stripped(tmp_path):
+    up = read_upload(make_zip(tmp_path, {"dm.xml": dm_xml(), "cm.xml": cm_xml(label="  Patrol form ")}))
+    assert up.models[0].label == "Patrol form"
+
+
+@pytest.mark.parametrize("what, dm", [
+    ("category", dm_xml().replace("<categories>", '<categories><category ismultiple="false"/>')),
+    ("attribute", dm_xml().replace("<attributes>", '<attributes><attribute type="TEXT"/>')),
+])
+def test_a_data_model_element_without_a_key_is_refused(tmp_path, what, dm):
+    with pytest.raises(ModelRefusal, match=rf"dm\.xml.* {what} has no key"):
+        read_upload(make_zip(tmp_path, {"dm.xml": dm}))
