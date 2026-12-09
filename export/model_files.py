@@ -8,6 +8,8 @@ normalisation below is held equal to `web/findings.py` by a test.
 from __future__ import annotations
 
 import io
+import json
+import shutil
 import unicodedata
 import uuid
 import xml.etree.ElementTree as ET
@@ -370,3 +372,50 @@ def build_datamodel_json(upload: ModelUpload, ca_id: str) -> dict:
             "languages": _coverage(root, upload.languages, default),
             "categories": categories, "attributes": attrs, "configurable_models": models,
             "files": {"datamodel": "datamodel.xml"}}
+
+
+DATA_FORMAT = 2   # what browse/build_browser_data.sql stamps; a test holds the two equal
+
+
+def _count_categories(nodes: list) -> int:
+    return sum(1 + _count_categories(n["children"]) for n in nodes)
+
+
+def write_dataset(upload: ModelUpload, ca_id: str, out: Path, index_html: Path) -> dict:
+    """Write out/export/<ca_id>/ (the uploaded XML, unchanged, and datamodel.json) and out/site/
+    (the page, its data and a copy of the XML). Returns what the job stores: the export entry,
+    the conservation areas and the counts."""
+    out = Path(out)
+    export_dir = out / "export" / ca_id
+    site = out / "site"
+    site_export = site / "export" / ca_id
+    site_data = site / "data"
+    for d in (export_dir, site_export, site_data):
+        d.mkdir(parents=True, exist_ok=True)
+
+    files = [("datamodel.xml", upload.datamodel.data)]
+    files += [(f"configurable_model_{m.uuid}.xml", m.file.data) for m in upload.models]
+    for name, data in files:
+        (export_dir / name).write_bytes(data)
+        (site_export / name).write_bytes(data)
+
+    doc = build_datamodel_json(upload, ca_id)
+    doc["dir"] = ca_id
+    (export_dir / "datamodel.json").write_text(json.dumps(doc, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    (site_data / "datamodel.json").write_text(json.dumps([doc], ensure_ascii=False) + "\n", encoding="utf-8")
+
+    cas = [{"u": None, "id": ca_id, "n": ca_id}]
+    # the keys the page reads from meta before it opens a tab, empty: there is no database behind this
+    meta = {"model_only": True, "data_format": DATA_FORMAT, "generated": "", "db_version": None, "cas": cas,
+            "patrols": 0, "waypoints": 0, "observations": 0, "employees": 0}
+    (site_data / "meta.json").write_text(json.dumps([meta]) + "\n", encoding="utf-8")
+    shutil.copyfile(index_html, site / "index.html")
+
+    entry = {"ca_id": ca_id, "dir": ca_id, "name": ca_id, "languages": list(upload.languages),
+             "default_language": upload.default_language,
+             "configurable_models": [{"uuid": m.uuid, "label": m.label} for m in upload.models],
+             "patrols": 0, "waypoints": 0, "incidents": 0, "observations": 0, "attachments": 0,
+             "attachment_kinds": {}, "timezone": None, "model_only": True}
+    return {"export": [entry], "cas": [{"id": ca_id, "n": ca_id}],
+            "counts": {"categories": _count_categories(doc["categories"]), "attributes": len(doc["attributes"]),
+                       "configurable_models": len(upload.models)}}

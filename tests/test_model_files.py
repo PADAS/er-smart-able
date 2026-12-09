@@ -214,3 +214,107 @@ def test_what_xml_cannot_give(tmp_path):
                                 {"code": "fr", "default": False, "labels": 0, "missing": 2}]
     assert doc["files"] == {"datamodel": "datamodel.xml"}
     assert doc["configurable_models"][0]["file"] == f"configurable_model_{up.models[0].uuid}.xml"
+
+
+def _upload_with_models(tmp_path, name="up.zip"):
+    return read_upload(make_zip(tmp_path, {"dm.xml": dm_xml(langs=("en", "fr")), "b.xml": cm_xml("Zebra form"),
+                                           "a.xml": cm_xml("Alpha form")}, name=name))
+
+
+def _index(tmp_path):
+    p = tmp_path / "index.html"
+    p.write_text("<html>page</html>")
+    return p
+
+
+def test_write_dataset_keeps_the_uploaded_bytes(tmp_path):
+    from export.model_files import write_dataset
+    up = _upload_with_models(tmp_path)
+    out = tmp_path / "out"
+    write_dataset(up, "MYCA", out, _index(tmp_path))
+    want = {"datamodel.xml": up.datamodel.data}
+    want.update({f"configurable_model_{m.uuid}.xml": m.file.data for m in up.models})
+    for base in (out / "export" / "MYCA", out / "site" / "export" / "MYCA"):
+        for name, data in want.items():
+            assert (base / name).read_bytes() == data
+
+
+def test_write_dataset_writes_no_bundle(tmp_path):
+    from export.model_files import write_dataset
+    write_dataset(_upload_with_models(tmp_path), "MYCA", tmp_path / "out", _index(tmp_path))
+    assert not (tmp_path / "out" / "export" / "MYCA" / "bundle").exists()
+
+
+def test_the_site_has_what_the_tab_reads(tmp_path):
+    import json
+    from export.model_files import write_dataset
+    out = tmp_path / "out"
+    idx = _index(tmp_path)
+    write_dataset(_upload_with_models(tmp_path), "MYCA", out, idx)
+    site = out / "site"
+    assert (site / "index.html").read_bytes() == idx.read_bytes()
+    meta = json.loads((site / "data" / "meta.json").read_text())
+    assert isinstance(meta, list) and len(meta) == 1   # the page reads meta[0]
+    assert meta[0]["model_only"] is True and meta[0]["data_format"] == 2
+    assert meta[0]["cas"] == [{"u": None, "id": "MYCA", "n": "MYCA"}]
+    doc = json.loads((out / "export" / "MYCA" / "datamodel.json").read_text())
+    assert doc["dir"] == "MYCA"
+    assert json.loads((site / "data" / "datamodel.json").read_text()) == [doc]
+    assert sorted(f.name for f in (site / "data").iterdir()) == ["datamodel.json", "meta.json"]
+
+
+def test_the_entry_is_what_the_load_dialog_reads(tmp_path):
+    from export.model_files import write_dataset
+    up = _upload_with_models(tmp_path)
+    got = write_dataset(up, "MYCA", tmp_path / "out", _index(tmp_path))
+    assert got["export"] == [{
+        "ca_id": "MYCA", "dir": "MYCA", "name": "MYCA", "languages": ["en", "fr"], "default_language": "en",
+        "configurable_models": [{"uuid": cm_uuid("Alpha form"), "label": "Alpha form"},
+                                {"uuid": cm_uuid("Zebra form"), "label": "Zebra form"}],
+        "patrols": 0, "waypoints": 0, "incidents": 0, "observations": 0, "attachments": 0,
+        "attachment_kinds": {}, "timezone": None, "model_only": True}]
+    assert got["cas"] == [{"id": "MYCA", "n": "MYCA"}]
+    assert got["counts"] == {"categories": 1, "attributes": 1, "configurable_models": 2}
+
+
+def test_the_entry_agrees_with_the_backup_path(smart_parquet, tmp_path):
+    import sys
+    sys.path.insert(0, str(ROOT / "web"))
+    import job
+    from export.model_files import write_dataset
+    _, files = _exported(smart_parquet)
+    backup = job.describe_export(smart_parquet.parent / "export")
+    # describe_export wants a bundle; the export step above writes none, so give it a manifest
+    if not backup:
+        import json
+        from export.__main__ import main  # noqa: F401
+        d = smart_parquet.parent / "export" / "ALPHA"
+        langs = json.loads((d / "datamodel.json").read_text())["languages"]
+        (d / "bundle").mkdir(exist_ok=True)
+        (d / "bundle" / "manifest.json").write_text(json.dumps({
+            "conservation_area": {"id": "ALPHA", "name": "Alpha"},
+            "languages": [{"code": l["code"]} for l in langs],
+            "default_language": next(l["code"] for l in langs if l["default"])}))
+        backup = job.describe_export(smart_parquet.parent / "export")
+    up = read_upload(make_zip(tmp_path, files))
+    entry = write_dataset(up, "ALPHA", tmp_path / "out", _index(tmp_path))["export"][0]
+    b = backup[0]
+    assert entry["languages"] == b["languages"] and entry["default_language"] == b["default_language"]
+    assert [c["label"] for c in entry["configurable_models"]] == [c["label"] for c in b["configurable_models"]]
+
+
+def test_data_format_matches_the_sql():
+    from export.model_files import DATA_FORMAT
+    sql = (ROOT / "browse" / "build_browser_data.sql").read_text()
+    assert DATA_FORMAT == int(re.search(r"(\d+)\s+AS data_format", sql).group(1))
+
+
+def test_the_same_models_again_keep_their_uuids(tmp_path):
+    from export.model_files import write_dataset
+    up = _upload_with_models(tmp_path)
+    runs = []
+    for n in ("one", "two"):
+        out = tmp_path / n
+        e = write_dataset(up, "MYCA", out, _index(tmp_path))["export"][0]
+        runs.append((e["configurable_models"], sorted(f.name for f in (out / "export" / "MYCA").iterdir())))
+    assert runs[0] == runs[1]
