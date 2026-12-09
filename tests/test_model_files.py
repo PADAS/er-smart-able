@@ -577,3 +577,19 @@ def test_a_configurable_model_is_checked_the_same_way(tmp_path):
 def test_comments_and_a_declared_but_unused_namespace_are_fine(tmp_path):
     dm = dm_xml().replace("<DataModel", '<!-- exported by SMART --><DataModel xmlns:xs="http://www.w3.org/2001/XMLSchema"', 1)
     assert read_upload(make_zip(tmp_path, {"dm.xml": dm})).datamodel.data == dm.encode()
+
+
+@pytest.mark.parametrize("ns", [XHTML, "http://www.w3.org/2000/svg", "http://example.org/not-smart"])
+def test_a_root_in_a_namespace_that_is_not_smarts_is_refused(tmp_path, ns):
+    """One namespace throughout is not enough: a DataModel root in the XHTML namespace makes every
+    element inside it XHTML, a script element among them."""
+    xml = dm_xml(ns=ns).replace("</DataModel>", "<script>alert(1)</script></DataModel>")
+    with pytest.raises(ModelRefusal) as e:
+        read_upload(make_zip(tmp_path, {"dm.xml": xml}))
+    assert "dm.xml" in str(e.value) and "namespace" in str(e.value)
+
+
+def test_a_configurable_model_root_in_another_namespace_is_refused(tmp_path):
+    cm = cm_xml().replace(CM_NS, XHTML)
+    with pytest.raises(ModelRefusal, match="namespace"):
+        read_upload(make_zip(tmp_path, {"dm.xml": dm_xml(), "cm.xml": cm}))

@@ -223,10 +223,15 @@ def _depth(root: ET.Element) -> int:
     return deepest
 
 
+# what every SMART model export's namespace starts with, whatever its version (xml/1.0/dataentry,
+# xml/1.1/datamodel)
+SMART_NS = "http://www.smartconservationsoftware.org/xml/"
+
+
 def _preflight(name: str, data: bytes) -> None:
     """Refuse a file that holds what no SMART model export holds, before anything is built from it.
 
-    A SMART export is elements of one namespace and nothing else. These files are stored and served
+    A SMART export is elements of one namespace, SMART's own, and nothing else. These files are stored and served
     as they were uploaded, so the three things refused here are the ones that could make a browser, or
     a later reader of the file, do more than read it: a document type (entity definitions), a
     processing instruction (a stylesheet a browser would run), and an element of another namespace
@@ -247,6 +252,10 @@ def _preflight(name: str, data: bytes) -> None:
         ns, _, bare = tag.rpartition(" ")
         if not root_ns:
             root_ns.append(ns)
+            # one namespace throughout is not enough: a root in the XHTML namespace makes every element
+            # inside it XHTML. A file with no namespace at all is inert, and is left to the checks after
+            if ns and not ns.startswith(SMART_NS):
+                found.append(f"{name} is not a SMART export: its root element is in the namespace {ns}, not one of SMART's.")
         elif ns != root_ns[0]:
             found.append(f"{name} has an element that is not part of a SMART data model ({bare}). "
                          "Export the file from SMART again and upload it as it is.")

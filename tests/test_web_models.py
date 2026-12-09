@@ -210,3 +210,25 @@ def test_the_browsers_data_files_are_served_as_before(client):
     _site_file(app, ds, "data/meta.json", "[{}]")
     r = c.get(f"/d/{ds}/data/meta.json")
     assert r.status_code == 200 and "content-disposition" not in r.headers
+
+
+@pytest.mark.parametrize("url", [
+    "/d/{ds}/.%2Fexport/ALPHA/datamodel.xml",        # decoded: ./export/...
+    "/d/{ds}/%2E%2Fexport/ALPHA/datamodel.xml",
+    "/d/{ds}//export/ALPHA/datamodel.xml",
+    "/d/{ds}/%5Cexport%5CALPHA%5Cdatamodel.xml",     # backslashes, which the store reads as slashes
+    "/d/{ds}/export%2F.%2FALPHA%2Fdatamodel.xml",
+    "/d/{ds}/x%2F..%2Fexport/ALPHA/datamodel.xml",   # refused outright: no way out, and no way round
+])
+def test_no_spelling_of_an_export_path_is_served_as_a_page(client, url):
+    """The store reads a path after cleaning it. The download headers must be decided on that same
+    cleaned path, or a spelling the store accepts and the check does not serves the file as a page."""
+    app, c = client
+    ds, _ = _seed(app)
+    _site_file(app, ds, "export/ALPHA/datamodel.xml", SCRIPTED)
+    r = c.get(url.format(ds=ds))
+    if r.status_code == 200:
+        assert r.headers.get("content-disposition", "").startswith("attachment"), "served as a page"
+        assert r.headers["x-content-type-options"] == "nosniff" and "sandbox" in r.headers["content-security-policy"]
+    else:
+        assert r.status_code in (400, 404)

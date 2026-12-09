@@ -786,16 +786,20 @@ async def site_file(id: str, path: str, user=Depends(current_user)):
         return FileResponse(BROWSER, media_type="text/html")
     if path == "quirks.html" and QUIRKS.is_file():
         return FileResponse(QUIRKS, media_type="text/html")
+    # the path is cleaned once, as the store cleans it, and that one spelling is both what is read and
+    # what decides the headers: a spelling the store accepts and the check does not (./export/...) would
+    # serve an export file as a page
     try:
-        found = get_store().open_site_file(id, path)
+        rel = safe_relpath(path)
+        found = get_store().open_site_file(id, rel)
     except ValueError:
         raise ApiError(400, "bad_path", "Bad path")
     if not found:
         raise ApiError(404, "not_found", "Not found")
     chunks, size, ctype = found
     headers = {"Content-Length": str(size), "Cache-Control": "private, max-age=3600"}
-    if path.replace("\\", "/").lstrip("/").startswith("export/"):
-        headers.update(_download_headers(path))
+    if rel == "export" or rel.startswith("export/"):
+        headers.update(_download_headers(rel))
     return StreamingResponse(chunks, media_type=ctype, headers=headers)
 
 
@@ -806,7 +810,7 @@ def _download_headers(path: str) -> dict:
     """A dataset's export files are downloads, never pages. A model dataset's XML is its uploader's own
     bytes: shown as a page from this origin, a script in it would run as whoever opened the link. So the
     browser is told to save the file, not to guess another type for it, and to run nothing in it."""
-    name = path.replace("\\", "/").rsplit("/", 1)[-1]
+    name = path.rsplit("/", 1)[-1]
     disposition = f'attachment; filename="{name}"' if _PLAIN_NAME.fullmatch(name) else "attachment"
     return {"Content-Disposition": disposition, "X-Content-Type-Options": "nosniff",
             "Content-Security-Policy": "sandbox; default-src 'none'"}
