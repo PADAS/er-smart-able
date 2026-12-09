@@ -167,3 +167,46 @@ def test_a_backup_load_has_no_model_only_option(client, launches):
     app, r = _load_of(client, kind=None, export={**MODEL_ENTRY, "model_only": False, "patrols": 3})
     assert r.status_code == 201, r.text
     assert "model_only" not in app.get_store().get_load(r.json()["id"])["options"]
+
+
+# --- a dataset's export files are downloads, never pages ---
+
+SCRIPTED = ('<?xml version="1.0"?><DataModel xmlns="http://www.smartconservationsoftware.org/xml/1.1/datamodel">'
+            '<script xmlns="http://www.w3.org/1999/xhtml">fetch("/api/datasets")</script></DataModel>')
+
+
+def _site_file(app, ds, relpath, text):
+    f = app.get_store()._p(ds) / "site" / relpath
+    f.parent.mkdir(parents=True, exist_ok=True)
+    f.write_text(text, encoding="utf-8")
+
+
+@pytest.mark.parametrize("kind", ["model", None])
+def test_an_export_file_is_served_as_a_download(client, kind):
+    """The model XML of a model dataset is the uploader's own bytes. Served as a page from the app's
+    origin, a script in it would run as whoever opens the link."""
+    app, c = client
+    ds, _ = _seed(app, kind=kind)
+    _site_file(app, ds, "export/ALPHA/datamodel.xml", SCRIPTED)
+    r = c.get(f"/d/{ds}/export/ALPHA/datamodel.xml")
+    assert r.status_code == 200 and r.text == SCRIPTED   # the bytes are not changed
+    assert r.headers["content-disposition"] == 'attachment; filename="datamodel.xml"'
+    assert r.headers["x-content-type-options"] == "nosniff"
+    assert "sandbox" in r.headers["content-security-policy"]
+
+
+def test_an_export_file_with_an_odd_name_is_still_a_download(client):
+    app, c = client
+    ds, _ = _seed(app)
+    _site_file(app, ds, 'export/ALPHA/a "b".xml', SCRIPTED)
+    r = c.get(f'/d/{ds}/export/ALPHA/a%20%22b%22.xml')
+    assert r.status_code == 200 and r.headers["content-disposition"] == "attachment"
+    assert r.headers["x-content-type-options"] == "nosniff"
+
+
+def test_the_browsers_data_files_are_served_as_before(client):
+    app, c = client
+    ds, _ = _seed(app)
+    _site_file(app, ds, "data/meta.json", "[{}]")
+    r = c.get(f"/d/{ds}/data/meta.json")
+    assert r.status_code == 200 and "content-disposition" not in r.headers

@@ -794,4 +794,19 @@ async def site_file(id: str, path: str, user=Depends(current_user)):
         raise ApiError(404, "not_found", "Not found")
     chunks, size, ctype = found
     headers = {"Content-Length": str(size), "Cache-Control": "private, max-age=3600"}
+    if path.replace("\\", "/").lstrip("/").startswith("export/"):
+        headers.update(_download_headers(path))
     return StreamingResponse(chunks, media_type=ctype, headers=headers)
+
+
+_PLAIN_NAME = re.compile(r"[A-Za-z0-9._-]+")
+
+
+def _download_headers(path: str) -> dict:
+    """A dataset's export files are downloads, never pages. A model dataset's XML is its uploader's own
+    bytes: shown as a page from this origin, a script in it would run as whoever opened the link. So the
+    browser is told to save the file, not to guess another type for it, and to run nothing in it."""
+    name = path.replace("\\", "/").rsplit("/", 1)[-1]
+    disposition = f'attachment; filename="{name}"' if _PLAIN_NAME.fullmatch(name) else "attachment"
+    return {"Content-Disposition": disposition, "X-Content-Type-Options": "nosniff",
+            "Content-Security-Policy": "sandbox; default-src 'none'"}
