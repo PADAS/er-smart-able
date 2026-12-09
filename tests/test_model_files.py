@@ -282,20 +282,18 @@ def test_the_entry_agrees_with_the_backup_path(smart_parquet, tmp_path):
     sys.path.insert(0, str(ROOT / "web"))
     import job
     from export.model_files import write_dataset
-    _, files = _exported(smart_parquet)
-    backup = job.describe_export(smart_parquet.parent / "export")
-    # describe_export wants a bundle; the export step above writes none, so give it a manifest
-    if not backup:
-        import json
-        from export.__main__ import main  # noqa: F401
-        d = smart_parquet.parent / "export" / "ALPHA"
-        langs = json.loads((d / "datamodel.json").read_text())["languages"]
-        (d / "bundle").mkdir(exist_ok=True)
-        (d / "bundle" / "manifest.json").write_text(json.dumps({
-            "conservation_area": {"id": "ALPHA", "name": "Alpha"},
-            "languages": [{"code": l["code"]} for l in langs],
-            "default_language": next(l["code"] for l in langs if l["default"])}))
-        backup = job.describe_export(smart_parquet.parent / "export")
+    import json
+    from export.__main__ import main
+    work = smart_parquet.parent
+    site_data = work / "site" / "data"
+    site_data.mkdir(parents=True)
+    (site_data / "timezones.json").write_text(json.dumps({"default": "Asia/Manila", "byCa": {"ALPHA": "Asia/Manila"}}))
+    assert main(["--work", str(work), "--site-data", str(site_data), "--source-kind", "backup", "--source-file", "x.zip"]) == 0
+    d = work / "export" / "ALPHA"
+    assert (d / "bundle" / "manifest.json").is_file()   # the real export, bundle included
+    files = {f.name: f.read_bytes() for f in d.glob("*.xml")}
+    backup = job.describe_export(work / "export")
+    assert len(backup) == 1
     up = read_upload(make_zip(tmp_path, files))
     entry = write_dataset(up, "ALPHA", tmp_path / "out", _index(tmp_path))["export"][0]
     b = backup[0]
