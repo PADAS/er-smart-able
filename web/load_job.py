@@ -11,6 +11,7 @@ from this checkout.
 
 Usage: load_job.py [load_id] [plan|run]
 """
+import codecs
 import json
 import logging
 import os
@@ -480,6 +481,47 @@ class Runner:
             stop.wait(5)
 
 
+_XML_DECLARED = re.compile(rb'^\s*<\?xml[^>]*?encoding\s*=\s*["\']([A-Za-z0-9._-]+)["\']')
+_XML_DECLARATION = re.compile(r'^(\s*<\?xml[^>]*?encoding\s*=\s*["\'])[^"\']+')
+
+
+def xml_encoding(data: bytes) -> str:
+    """The text encoding of an XML file, as an XML parser works it out: a byte order mark, the shape of
+    its first two bytes, its declaration, or UTF-8."""
+    if data.startswith(codecs.BOM_UTF8):
+        return "utf-8-sig"
+    if data.startswith((codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)):
+        return "utf-16"
+    if data.startswith(b"<\x00"):
+        return "utf-16-le"
+    if data.startswith(b"\x00<"):
+        return "utf-16-be"
+    declared = _XML_DECLARED.match(data[:300])
+    return declared.group(1).decode("ascii") if declared else "utf-8"
+
+
+def as_utf8_file(path: Path, into: Path) -> Path:
+    """A file er-smart-sync can read. The library opens model files as UTF-8 text. A model dataset holds
+    its files as they were uploaded, in whatever encoding the XML parser reads, so a file in another one
+    (UTF-16 from a Windows tool, Latin-1) is given to the library as the same text in UTF-8, written
+    under `into`. The dataset's own file is not touched, and a file already in UTF-8 is used as it is."""
+    data = Path(path).read_bytes()
+    try:
+        codec = codecs.lookup(xml_encoding(data)).name
+    except LookupError:
+        raise RuntimeError(f"{Path(path).name} is in a text encoding the load cannot read; save it as UTF-8 and upload it again")
+    if codec in ("utf-8", "utf-8-sig", "ascii") or (codec not in ("utf-16", "utf-16-le", "utf-16-be") and data.isascii()):
+        return Path(path)   # UTF-8 already, or bytes that read the same in it
+    try:
+        text = data.decode(codec)
+    except UnicodeDecodeError:
+        raise RuntimeError(f"{Path(path).name} is not valid {codec} text; save it as UTF-8 and upload it again")
+    twin = Path(into) / Path(path).name
+    twin.parent.mkdir(parents=True, exist_ok=True)
+    twin.write_text(_XML_DECLARATION.sub(r"\1UTF-8", text.lstrip("\ufeff"), count=1), encoding="utf-8")
+    return twin
+
+
 class ErSmartSyncMigration:
     """er-smart-sync, called as a library, for one export against one site.
 
@@ -581,8 +623,14 @@ class ErSmartSyncMigration:
 
     def push_datamodel(self) -> dict:
         from er_smart_sync.datamodel_push import push_datamodel_files
-        stats = push_datamodel_files(self.client, endpoint=self.endpoint, datamodel_file=str(self.export_dir / "datamodel.xml"),
-                                     ca_identifier=self.ca_identifier, cm_file=self._cm_file(),
+        cm_file = self._cm_file()
+        with tempfile.TemporaryDirectory(prefix="smart-able-xml-") as readable:   # UTF-8 twins, for this push only
+            return self._push(push_datamodel_files, str(as_utf8_file(self.export_dir / "datamodel.xml", readable)),
+                              str(as_utf8_file(cm_file, readable)) if cm_file else None)
+
+    def _push(self, push_datamodel_files, datamodel_file, cm_file) -> dict:
+        stats = push_datamodel_files(self.client, endpoint=self.endpoint, datamodel_file=datamodel_file,
+                                     ca_identifier=self.ca_identifier, cm_file=cm_file,
                                      cm_uuid=self._set_key if self.resolve_set() and self.cm_uuid else None,   # the set's key, not the model's own uuid
                                      language=self.language or "en", additive=True,
                                      # the bundle adds inactive event types for retired categories its observations use

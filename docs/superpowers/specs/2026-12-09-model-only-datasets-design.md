@@ -192,8 +192,9 @@ people know. For `kind: "model"`, `job.main` does not run
    - there is no `DataModel` file, or more than one;
    - a file is not well-formed XML, or has another root element;
    - a file holds what no SMART export holds: a document type
-     declaration, a processing instruction, or an element of a namespace
-     other than its root's (XHTML or SVG, say). The files are stored and
+     declaration, a processing instruction, a root element in a namespace
+     that is not one of SMART's (a root with no namespace is allowed), or
+     an element of a namespace other than its root's (XHTML or SVG, say). The files are stored and
      served as uploaded, so these are refused before anything is built
      from them;
    - two configurable models have the same name;
@@ -311,7 +312,9 @@ the one area in `cas`, and the current `data_format`. With that flag,
 
 The tab's "Download" links serve the partner's own files. Everything
 under a dataset's `export/` is served as a download (`Content-Disposition:
-attachment`, `nosniff`, a sandboxing CSP), never as a page: the XML is its
+attachment`, `nosniff`, a sandboxing CSP), never as a page, whatever
+spelling of the path was asked for (the path is cleaned once, as the
+store cleans it, and that spelling decides): the XML is its
 uploader's own bytes, and shown as a page from the app's origin a script
 in it would run as whoever opened the link.
 
@@ -390,6 +393,11 @@ pages do not need the dataset to know what kind of load it is.
   is today.
 - The job fetches `export/<dir>/` as it does now. There is simply no
   `bundle/` in it.
+- er-smart-sync opens model files as UTF-8 text. The intake accepts any
+  encoding the XML parser reads and keeps the bytes, so a file in another
+  encoding (UTF-16, Latin-1) is handed to the library as the same text in
+  UTF-8, in a temporary folder for that push. The dataset's file is not
+  touched, and a file already in UTF-8 is used as it is.
 - `build_plan` gets empty patrol-configuration and patrol inputs. The
   plan shows the event types, the event category and the event types that
   differ from the site, as any plan does. It shows none of the patrol

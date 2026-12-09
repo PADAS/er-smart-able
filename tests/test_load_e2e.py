@@ -656,13 +656,15 @@ def test_a_data_model_only_load_plans_no_incidents(smart_parquet, tmp_path, monk
 MODEL_LABEL = "Alpha mobile model"
 
 
-def _model_export(smart_parquet, tmp_path) -> Path:
+def _model_export(smart_parquet, tmp_path, recode=None, exported=None) -> Path:
     """A model dataset's export folder for ALPHA, written from the synthetic export's XML files as an upload
     of them would be: the model files and datamodel.json, no bundle."""
     import zipfile
     from export.model_files import read_upload, write_dataset
 
-    xml = {f.name: f.read_bytes() for f in _export(smart_parquet).glob("*.xml")}
+    xml = {f.name: f.read_bytes() for f in (exported or _export(smart_parquet)).glob("*.xml")}   # _export runs once a test
+    if recode:
+        xml = {name: recode(name, data) for name, data in xml.items()}
     z = tmp_path / "model-upload.zip"
     with zipfile.ZipFile(z, "w") as f:
         for name, data in xml.items():
@@ -752,3 +754,73 @@ def test_the_methods_a_model_only_load_never_calls_raise(smart_parquet, tmp_path
                  m.incidents, m.incidents_done, m.ca_uuid, lambda: m.import_patrols(lambda p: None, None)):
         with pytest.raises(RuntimeError, match="a model-only load has no patrols"):
             call()
+
+
+# --- a model file in another text encoding (review of pull request 69) ---
+
+def _as(encoding, declared):
+    """The same XML text in another encoding, its declaration saying so."""
+    def recode(name, data):
+        text = data.decode("utf-8")
+        assert 'encoding="UTF-8"' in text.split("?>", 1)[0]
+        return text.replace('encoding="UTF-8"', f'encoding="{declared}"', 1).encode(encoding)
+    return recode
+
+
+@pytest.mark.parametrize("which, encoding, declared", [
+    ("configurable_model", "utf-16", "UTF-16"),      # the review's case: a UTF-16 configurable model
+    ("datamodel", "utf-16", "UTF-16"),
+    ("datamodel", "utf-16-le", "UTF-16"),            # no byte order mark; expat reads it by the declaration... or not at all
+    ("datamodel", "latin-1", "ISO-8859-1"),
+])
+def test_a_model_file_in_another_encoding_loads_as_its_utf8_twin_does(smart_parquet, tmp_path, load_job, which, encoding, declared):
+    """The intake accepts any encoding the XML parser reads and keeps the bytes. The library opens the
+    files as UTF-8 text, so the load gives it the same text in UTF-8: the event types it makes are the
+    ones the UTF-8 file makes, and the stored file is not touched."""
+    from tests.fake_site import FakeSite
+    from export.model_files import ModelRefusal
+
+    exported = _export(smart_parquet)
+    (tmp_path / "plain").mkdir()
+    plain_site = FakeSite()
+    _model_only(load_job, _model_export(smart_parquet, tmp_path / "plain", exported=exported), plain_site, tmp_path / "plain").push_datamodel()
+
+    def recode(name, data):
+        return _as(encoding, declared)(name, data) if name.startswith(which) else data
+    (tmp_path / "other").mkdir()
+    try:
+        export_dir = _model_export(smart_parquet, tmp_path / "other", recode=recode, exported=exported)
+    except ModelRefusal:
+        pytest.skip("the intake refuses this encoding, so no load can meet it")
+    stored = {f.name: f.read_bytes() for f in export_dir.glob("*.xml")}
+    site = FakeSite()
+    _model_only(load_job, export_dir, site, tmp_path / "other").push_datamodel()
+    assert site.event_types() == plain_site.event_types() and site.event_types()
+    assert {f.name: f.read_bytes() for f in export_dir.glob("*.xml")} == stored   # the dataset's files are as uploaded
+
+
+def test_a_utf8_file_is_given_to_the_library_as_it_is(tmp_path, load_job):
+    for name, data in {"plain.xml": '<?xml version="1.0" encoding="UTF-8"?><a>é</a>'.encode(),
+                       "bom.xml": b"\xef\xbb\xbf" + "<a>é</a>".encode(), "none.xml": "<a>é</a>".encode(),
+                       "ascii-latin1.xml": b'<?xml version="1.0" encoding="ISO-8859-1"?><a>e</a>'}.items():
+        f = tmp_path / name
+        f.write_bytes(data)
+        assert load_job.as_utf8_file(f, tmp_path / "twins") == f, name
+    assert not (tmp_path / "twins").exists()
+
+
+def test_latin1_bytes_that_would_also_read_as_utf8_are_read_as_latin1(tmp_path, load_job):
+    """The trap in "use it if it decodes as UTF-8": the two Latin-1 characters Ã© are the bytes of one
+    UTF-8 é. The declaration decides, as it does for an XML parser."""
+    f = tmp_path / "dm.xml"
+    f.write_bytes('<?xml version="1.0" encoding="ISO-8859-1"?><a>Ã©</a>'.encode("latin-1"))
+    twin = load_job.as_utf8_file(f, tmp_path / "twins")
+    assert twin != f and twin.read_text(encoding="utf-8") == '<?xml version="1.0" encoding="UTF-8"?><a>Ã©</a>'
+    assert f.read_bytes() == '<?xml version="1.0" encoding="ISO-8859-1"?><a>Ã©</a>'.encode("latin-1")
+
+
+def test_a_file_in_an_encoding_python_lacks_stops_the_load_with_what_to_do(tmp_path, load_job):
+    f = tmp_path / "dm.xml"
+    f.write_bytes(b'<?xml version="1.0" encoding="x-nothing"?><a>\xe9</a>')
+    with pytest.raises(RuntimeError, match="save it as UTF-8"):
+        load_job.as_utf8_file(f, tmp_path / "twins")
