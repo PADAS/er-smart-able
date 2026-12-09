@@ -162,3 +162,55 @@ def test_holds_model_xml(tmp_path):
 
 def test_local():
     assert local("{http://x}DataModel") == "DataModel" and local("DataModel") == "DataModel"
+
+
+def _without(doc, paths):
+    """A copy of doc with every dotted path removed; a list is walked element by element."""
+    def drop(node, parts):
+        if isinstance(node, list):
+            for item in node:
+                drop(item, parts)
+        elif isinstance(node, dict) and parts[0] in node:
+            if len(parts) == 1:
+                del node[parts[0]]
+            else:
+                drop(node[parts[0]], parts[1:])
+    import copy
+    out = copy.deepcopy(doc)
+    for p in paths:
+        drop(out, p.split("."))
+    return out
+
+
+def _exported(smart_parquet):
+    import json
+    from export.__main__ import main
+    work = smart_parquet.parent
+    assert main(["--work", str(work), "ALPHA"]) == 0
+    d = work / "export" / "ALPHA"
+    table = json.loads((d / "datamodel.json").read_text())
+    files = {f.name: f.read_bytes() for f in d.glob("*.xml")}
+    return table, files
+
+
+def test_the_xml_builder_agrees_with_the_table_builder(smart_parquet, tmp_path):
+    from export.model_files import NOT_IN_XML, build_datamodel_json
+    table, files = _exported(smart_parquet)
+    up = read_upload(make_zip(tmp_path, files))
+    doc = build_datamodel_json(up, ca_id=table["ca_id"])
+    assert _without(doc, NOT_IN_XML) == _without(table, NOT_IN_XML)
+    assert [m["label"] for m in doc["configurable_models"]] == [m["label"] for m in table["configurable_models"]]
+    assert doc["default_language"] == table["default_language"]
+    assert [l["code"] for l in doc["languages"]] == [l["code"] for l in table["languages"]]
+
+
+def test_what_xml_cannot_give(tmp_path):
+    from export.model_files import build_datamodel_json
+    up = read_upload(make_zip(tmp_path, {"dm.xml": dm_xml(langs=("en", "fr")), "cm.xml": cm_xml("Patrol form")}))
+    doc = build_datamodel_json(up, "MYCA")
+    assert doc["ca"] is None and doc["dir"] is None and doc["ca_name"] == "MYCA" and doc["ca_id"] == "MYCA"
+    # the model's elements only: one category and one attribute, named in neither language
+    assert doc["languages"] == [{"code": "en", "default": True, "labels": 0, "missing": 2},
+                                {"code": "fr", "default": False, "labels": 0, "missing": 2}]
+    assert doc["files"] == {"datamodel": "datamodel.xml"}
+    assert doc["configurable_models"][0]["file"] == f"configurable_model_{up.models[0].uuid}.xml"

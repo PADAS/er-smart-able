@@ -217,3 +217,156 @@ def read_upload(zip_path: Path) -> ModelUpload:
     wanted = {m.default_language for m in models if m.default_language}
     default_language = next(iter(wanted)) if len(wanted) == 1 and next(iter(wanted)) in languages else languages[0]
     return ModelUpload(dm, models, languages, default_language, ignored)
+
+
+# datamodel.json fields the model XML cannot give. The table builder's values for them come
+# from rows the XML does not carry; this builder returns null or an empty value instead.
+NOT_IN_XML = (
+    "ca",                    # the conservation area uuid: the files do not carry one
+    "ca_name",               # the area's name: the files carry none, so the id stands in
+    "languages.labels",      # label coverage: the table builder also counts transports, mandates,
+    "languages.missing",     # stations, ranks and teams; this builder counts model elements only
+    "languages.default",     # the table's flag is the area's default; the XML's is a guess from the models
+    "dir",                   # set by the export step after the build, where the XML is written; never by the builder
+    "configurable_models.uuid",   # the table's own uuid; here it is cm_uuid(label), a name-derived one
+    "configurable_models.file",   # named after that uuid; models are compared by label
+)
+
+
+def _kids(e: ET.Element, tag: str) -> List[ET.Element]:
+    return [c for c in e if local(c.tag) == tag]
+
+
+def _names(e: ET.Element) -> dict:
+    return {n.get("language_code"): n.get("value") for n in _kids(e, "names") + _kids(e, "name")
+            if n.get("language_code") and n.get("value") is not None}
+
+
+def _pick(labels: dict, default: str) -> Optional[str]:
+    """The label in the default language, else the first one: as `Labels.get` does."""
+    if not labels:
+        return None
+    return labels[default] if default in labels else next(iter(labels.values()))
+
+
+def _bare(u: Optional[str]) -> Optional[str]:
+    """A uuid as the tables hold it: 32 hex, no hyphens (the XML writes them hyphenated)."""
+    return u.replace("-", "").lower() if u else None
+
+
+def _number(text: Optional[str]) -> Optional[float]:
+    return float(text) if text is not None and text.strip() else None
+
+
+def _coverage(root: ET.Element, languages: List[str], default: str) -> List[dict]:
+    elements = [e for e in root.iter() if local(e.tag) in ("category", "attribute", "values", "tree", "children")
+                and e.get("key") is not None]
+    out = []
+    for code in languages:
+        have = sum(1 for e in elements if code in _names(e))
+        out.append({"code": code, "default": code == default, "labels": have, "missing": len(elements) - have})
+    return out
+
+
+def _tree_nodes(e: ET.Element, tag: str, default: str) -> list:
+    out = []
+    for n in _kids(e, tag):
+        labels = _names(n)
+        out.append({"key": n.get("key"), "hkey": None, "labels": labels, "label": _pick(labels, default),
+                    "active": n.get("isactive") == "true", "icon": n.get("iconkey"), "children": _tree_nodes(n, "children", default)})
+    return out
+
+
+def _set_hkeys(nodes: list, prefix: str) -> None:
+    for n in nodes:
+        n["hkey"] = f"{prefix}{n['key']}."
+        _set_hkeys(n["children"], n["hkey"])
+
+
+def build_datamodel_json(upload: ModelUpload, ca_id: str) -> dict:
+    """The Data model tab's document, built from the XML alone. Same keys and shapes as
+    `export.datamodel_json.build_datamodel_json`; what the XML cannot give is listed in
+    NOT_IN_XML."""
+    default = upload.default_language
+    root = upload.datamodel.root
+
+    attrs: dict = {}
+    for a in (e for e in _kids(root, "attributes") for e in _kids(e, "attribute")):
+        labels = _names(a)
+        kind = (a.get("type") or "").strip()
+        qa = next(iter(_kids(a, "qa_minmax")), None)
+        lo = _number(next((c.text for c in qa if local(c.tag) == "MinValue"), None)) if qa is not None else None
+        hi = _number(next((c.text for c in qa if local(c.tag) == "MaxValue"), None)) if qa is not None else None
+        rx = next(iter(_kids(a, "qa_regex")), None)
+        if kind == "TREE":
+            options = _tree_nodes(a, "tree", default)
+            _set_hkeys(options, "")
+        else:
+            options = []
+            for v in _kids(a, "values"):
+                vl = _names(v)
+                options.append({"key": v.get("key"), "labels": vl, "label": _pick(vl, default),
+                                "active": v.get("isactive") == "true", "icon": v.get("iconkey")})
+        attrs[a.get("key")] = {"labels": labels, "label": _pick(labels, default), "type": kind,
+                               "required": a.get("isrequired") == "true", "icon": a.get("iconkey"),
+                               "min": lo, "max": hi, "regex": ((rx.text or "") if rx is not None else None),
+                               "aggregations": [g.get("aggregation") for g in _kids(a, "aggregations")],
+                               "options": options}
+    attrs = dict(sorted(attrs.items()))
+
+    cat_hkeys: dict = {}
+
+    def cnodes(parent: ET.Element, prefix: str) -> list:
+        out = []
+        for c in _kids(parent, "category"):
+            key = c.get("key")
+            hkey = f"{prefix}{key}."
+            cat_hkeys[key] = hkey
+            labels = _names(c)
+            out.append({"key": key, "hkey": hkey, "labels": labels, "label": _pick(labels, default),
+                        "multiple": c.get("ismultiple") == "true", "active": c.get("isactive") == "true",
+                        "icon": c.get("iconkey"),
+                        "attributes": [{"key": r.get("attributekey"), "active": r.get("isactive") == "true", "order": i}
+                                       for i, r in enumerate(_kids(c, "attributes"))],
+                        "children": cnodes(c, hkey)})
+        return out
+
+    categories: list = []
+    for holder in _kids(root, "categories"):
+        categories += cnodes(holder, "")
+
+    models = []
+    for m in upload.models:
+        cm = m.file.root
+        configs = {}
+        for c in _kids(cm, "attributeConfig"):
+            kept = [i.get("keyRef") for i in _kids(c, "listItem") if i.get("isActive") == "true"]
+
+            def walk(e: ET.Element, tag: str) -> None:
+                for t in _kids(e, tag):
+                    if t.get("isActive") == "true":
+                        kept.append(t.get("hkeyRef"))
+                    walk(t, "children")
+            walk(c, "treeNode")
+            configs[c.get("id")] = kept
+
+        def nnodes(parent: ET.Element) -> list:
+            out = []
+            for n in _kids(parent, "node"):
+                key = n.get("categoryKey")
+                label = _pick(_names(n), default)
+                out.append({"label": label, "category": n.get("categoryHkey") if key else None,
+                            "attributes": [{"key": a.get("attributeKey"), "config": _bare(a.get("configId")),
+                                            "options": configs.get(a.get("configId"), [])}
+                                           for a in _kids(n, "attribute")],
+                            "children": nnodes(n)})
+            return out
+
+        holder = next(iter(_kids(cm, "nodes")), None)
+        models.append({"uuid": m.uuid, "label": m.label, "file": f"configurable_model_{m.uuid}.xml",
+                       "nodes": nnodes(holder) if holder is not None else []})
+
+    return {"ca": None, "ca_id": ca_id, "ca_name": ca_id, "dir": None, "default_language": default,
+            "languages": _coverage(root, upload.languages, default),
+            "categories": categories, "attributes": attrs, "configurable_models": models,
+            "files": {"datamodel": "datamodel.xml"}}
