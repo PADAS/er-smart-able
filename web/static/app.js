@@ -439,18 +439,7 @@ function bindDataset(d, tab, route, extra) {
 // ---- upload: create the dataset, PUT the file where the server says (a signed
 // GCS URL in production, the service itself locally), then start extraction. The XHR keeps
 // running if the dialog is closed; the elements it updates are then just detached.
-// ---- a dialog's fields and their hints
-// a field: its label, the control, and (with a hint) an info button: the hint in a bubble while the pointer
-// or the focus is on it, and on a click the help drawer at the section (help) that says the rest.
-// The label is beside the button, not around it: a label names the first control inside it.
-// about: the message key the button is named for, when the field's own label would not say it.
-function hintField(key, id, control, hint, help, wide, about) {
-  return '<div class="field' + (wide ? ' wide' : '') + '"><span class="field-head"><label for="' + id + '">' + T(key) + '</label>' +
-    (hint ? '<button type="button" class="help" data-hint="' + hint + '" data-help="' + help + '" aria-describedby="' + hint + '" aria-label="' + T('loadDialog.about', { field: t(about || key) }) + '"><span class="mi" aria-hidden="true">info</span></button>' : '') +
-    '</span>' + control + '</div>';
-}
-// the hint's own paragraph stays hidden in the form: it is what the control and the button are described by
-function hintText(id, html) { return '<p id="' + id + '" hidden>' + html + '</p>'; }
+// ---- a dialog's fields and their hints: hintField and hintText (pages.js) build them
 // binds a form's info buttons and returns what hides the bubble. The bubble is fixed to the window, so the
 // dialog's scrolling cannot cut it; it goes when the drawer opens over it.
 function wireHints(form) {
@@ -473,15 +462,6 @@ function wireHints(form) {
   return hideHint;
 }
 
-// the file chooser of an upload form: the browser's own file control opens its chooser from anywhere on its
-// line, and words it in the browser's language: it stays out of sight, behind a button of ours and the
-// chosen file's name
-function filePicker() {
-  return hintField('upload.file', 'dsPick', '<div class="row"><button type="button" id="dsPick" aria-describedby="dsFileHint">' + T('upload.choose') + '</button>' +
-      '<span id="dsFileName" class="muted file-name">' + T('upload.noFile') + '</span><input id="dsFile" type="file" accept=".zip,.bak" hidden></div>', 'dsFileHint', 'upload-file') +
-    hintText('dsFileHint', T('upload.fileHint')) +
-    '<div id="progress" class="progress" hidden><div class="bar"><div id="progressFill"></div></div><div id="progressText" class="tiny"></div></div>';
-}
 // sends the file where the server said (target: method, url, headers), telling progress as it goes
 function sendFile(target, file, form) {
   const fill = $('#progressFill', form), text = $('#progressText', form);
@@ -498,7 +478,8 @@ function sendFile(target, file, form) {
 }
 // An upload form's file and its Upload button. Upload waits for a file; a chooser that is cancelled can
 // leave none. While one upload is on its way the file cannot be changed and Upload stays off: a second
-// submit would send it twice. send(file) does the work; what it throws is shown, and the reader may try again.
+// submit would send it twice. send(file, onScreen, files) does the work (files: every file chosen, where the
+// chooser takes several); what it throws is shown, and the reader may try again.
 function wireUpload(form, send) {
   wireHints(form);
   $('#dsPick', form).onclick = () => $('#dsFile', form).click();
@@ -509,9 +490,7 @@ function wireUpload(form, send) {
     $('#dsPick', form).disabled = uploading;
   };
   $('#dsFile', form).onchange = () => {
-    const f = $('#dsFile', form).files[0];
-    if (f) $('#dsFileName', form).textContent = f.name;
-    else $('#dsFileName', form).textContent = t('upload.noFile');
+    $('#dsFileName', form).innerHTML = chosenFiles(Array.from($('#dsFile', form).files).map(f => f.name));
     syncUpload();
   };
   form.onsubmit = async ev => {
@@ -521,7 +500,7 @@ function wireUpload(form, send) {
     const onScreen = () => !$('#modal').hidden && $('#modalBody').contains(form);   // closed or replaced: the reader cannot see it
     uploading = true; syncUpload(); prog.hidden = false; fill.style.width = '0%'; text.textContent = t('upload.preparing');
     try {
-      await send(file, onScreen);
+      await send(file, onScreen, Array.from($('#dsFile', form).files));
     } catch (e) {
       uploading = false; syncUpload();                                 // the reader may try again, or choose another file
       if (onScreen()) text.textContent = e.message;
@@ -530,16 +509,24 @@ function wireUpload(form, send) {
   };
 }
 
+// Data model files as the one .zip the server takes: one .zip as it is, or .xml files packed into one named
+// after the dataset. Anything else is refused here, before anything is sent.
+async function modelUpload(files, name) {
+  const kind = modelFilesChoice(files.map(f => f.name));
+  if (!kind) throw new Error(t('upload.modelFilesInvalid'));
+  if (kind === 'zip') return files[0];
+  if (files.reduce((n, f) => n + f.size, 0) > ZIP_STORE_LIMIT) throw new Error(t('upload.modelFilesTooLarge'));
+  const parts = await Promise.all(files.map(async f => ({ name: f.name, data: new Uint8Array(await f.arrayBuffer()) })));
+  return new File([zipStore(parts)], modelZipName(name), { type: 'application/zip' });
+}
+
 // ---- a backup uploaded again, for a dataset that has one: the same backup once it has gone, or a newer
 // one. The server keeps the dataset as it is until the file is stored and its extraction is asked for.
 function reuploadDialog(d) {
-  dialog(t('backup.againTitle', { name: d.name }),
-    '<form id="uploadForm" class="stack">' +
-    '<p>' + T('backup.againWhat') + '</p><p class="tiny">' + T('backup.againLoads') + ' ' + T('backup.againSame') + '</p>' +
-    filePicker() +
-    '<div class="row right"><button type="button" class="ghost" data-close>' + T('shell.close') + '</button><button type="submit" id="uploadSubmit" class="btn primary" disabled>' + T('upload.submit') + '</button></div></form>');
+  dialog(t('backup.againTitle', { name: d.name }), reuploadFormBody(d));
   const form = $('#uploadForm');
-  wireUpload(form, async (file, onScreen) => {
+  wireUpload(form, async (chosen, onScreen, files) => {
+    const file = isModelDataset(d) ? await modelUpload(files, d.name) : chosen;   // a model dataset takes data model files
     const got = await api('/api/datasets/' + d.id + '/upload', { method: 'POST', body: JSON.stringify({ filename: file.name, size: file.size, content_type: file.type || 'application/zip' }) });
     await sendFile(got.upload, file, form);
     $('#progressText', form).textContent = t('upload.starting');
@@ -552,14 +539,25 @@ function reuploadDialog(d) {
 }
 
 function uploadDialog() {
-  dialog(t('home.upload'),
-    '<form id="uploadForm" class="stack">' +
-    hintField('upload.name', 'dsName', '<input type="text" id="dsName" required placeholder="' + T('upload.namePlaceholder') + '">') +
-    filePicker() +
-    '<div class="row right"><button type="button" class="ghost" data-close>' + T('shell.close') + '</button><button type="submit" id="uploadSubmit" class="btn primary" disabled>' + T('upload.submit') + '</button></div></form>');
+  dialog(t('home.upload'), uploadFormBody());
   const form = $('#uploadForm');
-  wireUpload(form, async (file, onScreen) => {
-    const created = await api('/api/datasets', { method: 'POST', body: JSON.stringify({ name: $('#dsName', form).value, filename: file.name, size: file.size, content_type: file.type || 'application/zip' }) });
+  const isModel = () => $('input[name="dsKind"]:checked', form).value === 'model';
+  // the choice of what is uploaded: data model files take the area's code, and several files or one .zip
+  form.querySelectorAll('input[name="dsKind"]').forEach(r => { r.onchange = () => {
+    const model = isModel(), file = $('#dsFile', form), field = model ? 'upload.modelFiles' : 'upload.file';
+    $('#dsCaRow', form).hidden = !model; $('#dsCa', form).required = model;
+    $('label[for="dsPick"]', form).textContent = t(field);
+    $('#dsPick', form).textContent = t(model ? 'upload.chooseFiles' : 'upload.choose');
+    $('#dsFileHint', form).textContent = t(model ? 'upload.modelFilesHint' : 'upload.fileHint');
+    $('[data-hint="dsFileHint"]', form).setAttribute('aria-label', t('loadDialog.about', { field: t(field) }));
+    file.accept = model ? '.xml,.zip' : '.zip,.bak'; file.multiple = model;
+    file.value = ''; file.onchange();   // what was chosen for the other kind is dropped
+  }; });
+  wireUpload(form, async (chosen, onScreen, files) => {
+    const model = isModel(), name = $('#dsName', form).value;
+    const file = model ? await modelUpload(files, name) : chosen;
+    const created = await api('/api/datasets', { method: 'POST', body: JSON.stringify({ name: name, filename: file.name, size: file.size, content_type: file.type || 'application/zip',
+      ...(model ? { kind: 'model', ca_id: $('#dsCa', form).value.trim() } : {}) }) });
     if (parseRoute(location.hash).page === 'home') showHome();       // the new dataset appears, uploading, even if the dialog is closed
     await sendFile(created.upload, file, form);
     $('#progressText', form).textContent = t('upload.starting');
@@ -632,10 +630,13 @@ async function loadDialog(d, caId, keep) {
   if (!sites.length) return siteDialog(() => loadDialog(d, caId));
   const addSite = kept => siteDialog(site => loadDialog(d, kept.ca || caId, { ...kept, site: site.id }), () => loadDialog(d, kept.ca || caId, kept));
   let lastDefault = null, autoDm = false;
+  const model = isModelDataset(d);   // its form has no "what to load", roster group or date window (loadFormBody)
   const render = () => {
     const ca = d.export.find(e => e.dir === $('#ldCa').value) || d.export[0];
     // an area with no patrols and no incidents has only its data model to load; leaving it for one with either undoes that choice
-    if (!hasHistory(ca)) { $('#ldScope').value = 'datamodel'; autoDm = true; } else if (autoDm) { $('#ldScope').value = 'all'; autoDm = false; }
+    if (!model) {   // a model dataset has its data model alone, and the form no choice of what to load
+      if (!hasHistory(ca)) { $('#ldScope').value = 'datamodel'; autoDm = true; } else if (autoDm) { $('#ldScope').value = 'all'; autoDm = false; }
+    }
     setCategory(defaultEventCategory(ca.ca_id));   // what the server defaults to
     $('#ldLang').innerHTML = ca.languages.map(l => '<option' + (l === ca.default_language ? ' selected' : '') + '>' + esc(l) + '</option>').join('');
     $('#ldCm').innerHTML = '<option value="">' + T('loadDialog.none') + '</option>' + ca.configurable_models.map(m => '<option value="' + esc(m.uuid) + '">' + esc(m.label) + '</option>').join('');
@@ -658,31 +659,10 @@ async function loadDialog(d, caId, keep) {
     $('#ldSet').value = m ? String(m.label || '').trim() : '';   // whole, even past the field's limit: a name cut short would be another set
     setChanged();
   };
-  const field = hintField, hint = hintText;
-  dialog(t('loadDialog.title', { name: d.name }),
-    '<p class="muted tiny">' + T('loadDialog.intro') + '</p>' +
-    '<form id="ldForm" class="ld-grid">' +
-    field('loadDialog.area', 'ldCa', '<select id="ldCa">' + d.export.map(e => '<option value="' + esc(e.dir) + '">' + T('loadDialog.areaOption', { name: e.name || e.ca_id }, { contents: areaSummary(e) }) + '</option>').join('') + '</select>', '', '', true) +
-    field('loadDialog.site', 'ldSite', '<select id="ldSite">' + sites.map(s => '<option value="' + esc(s.id) + '">' + esc(s.name) + ' · ' + esc(s.url) + '</option>').join('') + '<option value="__add__">' + T('loadDialog.addSite') + '</option></select>', '', '', true) +
-    field('loadDialog.labelLanguage', 'ldLang', '<select id="ldLang"></select>') +
-    field('loadDialog.configurableModel', 'ldCm', '<select id="ldCm" aria-describedby="ldCmHint"></select>', 'ldCmHint', 'load-sets') +
-    hint('ldCmHint', T('loadDialog.modelHint')) +
-    '<div id="ldSetRow" class="ld-grid wide" hidden>' + field('loadDialog.eventTypeSet', 'ldSet', '<input type="text" id="ldSet" maxlength="60" aria-describedby="ldSetHint">', 'ldSetHint', 'load-sets', true) +
-    hint('ldSetHint', T('loadDialog.eventTypeSetHint')) + '</div>' +
-    field('loadDialog.roster', 'ldRoster', '<input type="text" id="ldRoster" placeholder="' + T('loadDialog.rosterPlaceholder') + '" aria-describedby="ldRosterHint">', 'ldRosterHint', 'load-roster', true) +
-    hint('ldRosterHint', T('loadDialog.rosterHint')) +
-    field('loadDialog.category', 'ldCategory', '<input type="text" id="ldCategory" maxlength="30" pattern="[A-Za-z0-9_\\-]{2,30}" required aria-describedby="ldCategoryHint">', 'ldCategoryHint', 'load-category') +
-    field('loadDialog.existing', 'ldExisting', '<select id="ldExisting" aria-describedby="ldExistingHint"><option value="keep">' + T('loadDialog.existingKeep') + '</option><option value="update">' + T('loadDialog.existingUpdate') + '</option></select>', 'ldExistingHint', 'load-existing') +
-    hint('ldCategoryHint', T('loadDialog.categoryHint')) +
-    hint('ldExistingHint', T('loadDialog.existingHint')) +
-    field('loadDialog.what', 'ldScope', '<select id="ldScope"><option value="all">' + T('loadDialog.modelAndPatrols') + '</option><option value="datamodel">' + T('loadDialog.modelOnly') + '</option></select>', 'ldScopeHint', 'load-part', true) +
-    hint('ldScopeHint', T('loadDialog.hintDatamodel')) +
-    '<div class="ld-grid wide" id="ldWindow">' + field('loadDialog.patrolsFrom', 'ldSince', '<input type="date" id="ldSince" aria-describedby="ldWindowHint">') +
-      field('loadDialog.to', 'ldUntil', '<input type="date" id="ldUntil" aria-describedby="ldWindowHint">', 'ldWindowHint', 'load-part', false, 'loadDialog.patrolsFrom') + '</div>' +
-    hint('ldWindowHint', T('loadDialog.hintAll')) +
-    '<div class="row right dialog-foot"><button type="button" class="ghost" data-close>' + T('shell.close') + '</button><button type="submit" class="primary">' + T('loadDialog.makePlan') + '</button></div></form>');
+  dialog(t('loadDialog.title', { name: d.name }), loadFormBody(d, sites));
   const hideHint = wireHints($('#ldForm'));
   const scopeChanged = () => {
+    if (model) return;
     const dm = $('#ldScope').value === 'datamodel';
     $('#ldWindow').hidden = dm;
     // the data-model-only hint belongs to that choice; the dates' hint sits on the dates, which go when they do not apply
@@ -691,7 +671,7 @@ async function loadDialog(d, caId, keep) {
     hideHint();
   };
   if (caId) $('#ldCa').value = caId;
-  const ids = ['ldRoster', 'ldCategory', 'ldExisting', 'ldScope', 'ldSince', 'ldUntil'];
+  const ids = model ? ['ldCategory', 'ldExisting'] : ['ldRoster', 'ldCategory', 'ldExisting', 'ldScope', 'ldSince', 'ldUntil'];
   if (keep && keep.ca) $('#ldCa').value = keep.ca;
   render();
   if (keep) { ids.forEach(i => { $('#' + i).value = keep[i]; }); $('#ldLang').value = keep.ldLang; $('#ldCm').value = keep.ldCm; $('#ldSetRow').hidden = !keep.ldCm; $('#ldSet').value = keep.ldSet || ''; if (keep.site) $('#ldSite').value = keep.site;
@@ -708,12 +688,14 @@ async function loadDialog(d, caId, keep) {
   };
   $('#ldForm').onsubmit = async ev => {
     ev.preventDefault();
-    const dm = $('#ldScope').value === 'datamodel', since = dm ? '' : $('#ldSince').value, until = dm ? '' : $('#ldUntil').value;
+    const dm = model || $('#ldScope').value === 'datamodel', since = dm ? '' : $('#ldSince').value, until = dm ? '' : $('#ldUntil').value;
     if (since && until && since > until) return alert(t('loadDialog.windowBackwards'));
+    const options = { language: $('#ldLang').value, configurable_model: $('#ldCm').value || null, event_type_set: $('#ldCm').value ? $('#ldSet').value.trim() || null : null,
+      event_category: $('#ldCategory').value.trim(), existing_event_types: $('#ldExisting').value };
+    // a model dataset's load is of its data model: the server sets the scope, and has no roster or window to take
+    if (!model) Object.assign(options, { roster_group: $('#ldRoster').value, scope: $('#ldScope').value, since: since || null, until: until || null });
     try {
-      const l = await api('/api/datasets/' + d.id + '/loads', { method: 'POST', body: JSON.stringify({ ca_id: $('#ldCa').value, site_id: $('#ldSite').value,
-        options: { language: $('#ldLang').value, configurable_model: $('#ldCm').value || null, event_type_set: $('#ldCm').value ? $('#ldSet').value.trim() || null : null, roster_group: $('#ldRoster').value,
-        event_category: $('#ldCategory').value.trim(), existing_event_types: $('#ldExisting').value, scope: $('#ldScope').value, since: since || null, until: until || null } }) });
+      const l = await api('/api/datasets/' + d.id + '/loads', { method: 'POST', body: JSON.stringify({ ca_id: $('#ldCa').value, site_id: $('#ldSite').value, options: options }) });
       closeDialog(); navigate({ page: 'load', id: d.id, load: l.id });
     } catch (e) { oops(e); }
   };

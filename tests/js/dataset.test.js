@@ -266,3 +266,86 @@ test('an area of incidents alone has history to load, so the dialog does not fal
   assert.equal(P.hasHistory({ patrols: 0, incidents: 2507 }), true); assert.equal(P.hasHistory({ patrols: 5 }), true);
   assert.equal(P.hasHistory({ patrols: 0, incidents: 0 }), false); assert.equal(P.hasHistory({ patrols: 0 }), false);
 });
+
+// ---- a dataset made from data model files alone (kind "model")
+const md = { id: 'm1', name: 'DEMO data model', kind: 'model', ca_id: 'DEMO', source_name: 'DEMO data model.zip', source_size: 900000, created_at: '2026-12-09T00:00:00+00:00', status: 'ready',
+             mine: true, shared_with: [], counts: { categories: 35, attributes: 120, configurable_models: 5 }, upload: { present: true, expires_at: null },
+             export: [{ ca_id: 'DEMO', dir: 'DEMO', name: 'DEMO', languages: ['en', 'fr'], default_language: 'en', configurable_models: [{ uuid: 'u1', label: 'Patrol' }],
+                        patrols: 0, waypoints: 0, incidents: 0, observations: 0, attachments: 0, attachment_kinds: {}, timezone: null, model_only: true }] };
+test('a model dataset shows "Data model only" and its counts where a backup shows patrols, with Browse and Load', () => {
+  const h = P.renderDatasetPage(md, 'overview', {});
+  assert.match(h, /Data model only/); assert.match(h, /35 categories · 120 attributes · 5 configurable models/);
+  assert.doesNotMatch(h, /patrol|waypoint|attachment/i);
+  assert.match(h, /href="\/d\/m1\/"/); assert.match(h, /data-act="load" data-ca="DEMO"/);
+  assert.match(P.renderDatasetPage(md, 'loads', { loads: [] }), /id="loadBtn"/);
+  assert.match(P.renderDatasetPage({ ...md, counts: { categories: 1, attributes: 1, configurable_models: 0 } }, 'overview', {}), /1 category · 1 attribute · 0 configurable models/);
+});
+test('a model dataset\'s download reads "Download files"; a backup\'s is unchanged', () => {
+  const h = P.renderDatasetPage(md, 'backup', {});
+  assert.match(h, /<a id="downloadBackup" href="\/api\/datasets\/m1\/upload\/download" download>.*Download files<\/a>/); assert.doesNotMatch(h, /Download the backup/);
+  assert.match(P.renderDatasetPage({ ...d, upload: md.upload }, 'backup', {}), /Download the backup<\/a>/);
+});
+test('the sidebar of a model dataset lists the Data model view alone; a backup\'s lists them all', () => {
+  const rail = ds => P.renderRail(P.railState({ page: 'dataset', id: ds.id, tab: 'overview' }, { email: 'ana@example.org' }, { dataset: ds, lang: 'en', languages: [], theme: 'system', version: '' }), k => P.T(k));
+  const m = rail(md);
+  assert.match(m, /\/d\/m1\/#datamodel/); assert.doesNotMatch(m, /#patrols|#map|#observations/);
+  assert.equal(P.railState({ page: 'dataset', id: 'a1', tab: 'overview' }, { email: 'x' }, { dataset: d }).views, undefined);
+  assert.match(rail(d), /\/d\/a1\/#patrols/);
+});
+test('a backup dataset, with no kind, shows no model words', () => {
+  const h = P.renderDatasetPage({ ...d, upload: md.upload }, 'overview', {}) + P.renderDatasetPage({ ...d, upload: md.upload }, 'backup', {});
+  assert.doesNotMatch(h, /Data model only|categories|configurable models|Download files/); assert.match(h, /1,527 patrols · 30,000 waypoints/);
+});
+
+// ---- the upload forms
+test('the upload form offers a backup (chosen) or data model files, and the code field only for the second', () => {
+  const h = P.uploadFormBody();
+  assert.match(h, /<input type="radio" name="dsKind" value="backup" checked>A SMART backup or Conservation Area export/);
+  assert.match(h, /<input type="radio" name="dsKind" value="model">Data model files only/);
+  assert.match(h, /<div id="dsCaRow" hidden>[\s\S]*Conservation area code[\s\S]*id="dsCa"[^>]*pattern="\[A-Za-z0-9_\\-\]\{2,30\}"[\s\S]*Use the code the area has in SMART/);
+  assert.doesNotMatch(h, /id="dsCa"[^>]*required/, 'required only while it shows');
+  assert.match(h, /<input id="dsFile" type="file" accept=".zip,.bak" hidden>/); assert.match(h, /id="uploadSubmit"[^>]*disabled/);
+});
+test('the file chooser for data model files takes several .xml or a .zip', () => {
+  const h = P.filePicker(true);
+  assert.match(h, /<input id="dsFile" type="file" accept=".xml,.zip" multiple hidden>/); assert.match(h, />Files<\/label>/); assert.match(h, /Choose files/);
+  assert.match(h, /One data model XML, and any configurable model XMLs\. Or one \.zip holding them\./);
+  assert.match(P.filePicker(false), /accept=".zip,.bak" hidden>/);
+});
+test('uploading again: a model dataset takes data model files and is told a full export belongs elsewhere', () => {
+  const m = P.reuploadFormBody(md), b = P.reuploadFormBody(d);
+  assert.match(m, /These files replace the data model\. A full backup or export belongs in a new dataset\./); assert.match(m, /accept=".xml,.zip" multiple/);
+  assert.doesNotMatch(m, /same SMART database/);
+  assert.match(b, /Choose a backup of the same SMART database/); assert.match(b, /accept=".zip,.bak" hidden/); assert.doesNotMatch(b, /replace the data model/);
+});
+test('a choice of data model files: .xml files, or one .zip; anything else is refused', () => {
+  assert.equal(P.modelFilesChoice(['datamodel.xml']), 'xml');
+  assert.equal(P.modelFilesChoice(['datamodel.xml', 'Patrol.XML', 'Survey.xml']), 'xml');
+  assert.equal(P.modelFilesChoice(['model.ZIP']), 'zip');
+  for (const bad of [[], ['a.zip', 'b.zip'], ['a.zip', 'datamodel.xml'], ['backup.bak'], ['notes.txt'], ['datamodel.xml', 'notes.txt'], ['datamodel.xml', 'datamodel.xml']])
+    assert.equal(P.modelFilesChoice(bad), null, bad.join(','));
+  assert.equal(P.modelZipName('  DEMO model '), 'DEMO model.zip'); assert.equal(P.modelZipName(''), 'datamodel.zip');
+  assert.equal(P.chosenFiles([]), 'No file chosen'); assert.equal(P.chosenFiles(['a<b>.xml']), 'a&lt;b&gt;.xml');
+  assert.equal(P.chosenFiles(['datamodel.xml', 'a.xml', 'b.xml', 'c.xml', 'd.xml', 'e.xml']), 'datamodel.xml and 5 more');
+  assert.equal(P.chosenFiles(['datamodel.xml', 'a.xml']), 'datamodel.xml and 1 more');
+});
+
+// ---- the load dialog's form
+const SITES = [{ id: 's1', name: 'phinney', url: 'p.pamdas.org' }];
+test('the load form of a model dataset has no scope, roster group or date window, and keeps the rest', () => {
+  const h = P.loadFormBody(md, SITES);
+  for (const id of ['ldScope', 'ldRoster', 'ldSince', 'ldUntil', 'ldWindow']) assert.doesNotMatch(h, new RegExp('id="' + id + '"'), id);
+  for (const id of ['ldSite', 'ldLang', 'ldCm', 'ldSet', 'ldCategory', 'ldExisting']) assert.match(h, new RegExp('id="' + id + '"'), id);
+  assert.match(h, /<input type="hidden" id="ldCa" value="DEMO">/); assert.doesNotMatch(h, /0 patrols/);
+  assert.match(h, /This load creates event types and their choices\. The dataset has no patrols\./);
+  assert.match(h, /<p id="ldLangHint" class="tiny wide">Choose the language the site should show\. A later full export should be loaded with the same one\.<\/p>/);
+  assert.match(h, /<select id="ldLang" aria-describedby="ldLangHint">/);
+  const one = P.loadFormBody({ ...md, export: [{ ...md.export[0], languages: ['en'] }] }, SITES);
+  assert.doesNotMatch(one, /ldLangHint|later full export/, 'one language: nothing to choose, nothing to say');
+});
+test('the load form of a backup dataset is as it was: area, scope, roster group and window, and no model words', () => {
+  const h = P.loadFormBody(d, SITES);
+  for (const id of ['ldCa', 'ldSite', 'ldLang', 'ldCm', 'ldSet', 'ldRoster', 'ldCategory', 'ldExisting', 'ldScope', 'ldSince', 'ldUntil', 'ldWindow']) assert.match(h, new RegExp('id="' + id + '"'), id);
+  assert.match(h, /<select id="ldCa"><option value="ALPHA">Albay \(1,527 patrols\)<\/option>/); assert.match(h, /<select id="ldLang"><\/select>/);
+  assert.doesNotMatch(h, /ldLangHint|creates event types and their choices|type="hidden"/);
+});

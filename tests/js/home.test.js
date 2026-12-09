@@ -47,3 +47,15 @@ test('Upload is on only with a file chosen and no upload on its way', () => {
   assert.match(form, /if \(!canUpload\(file, uploading\)\) return;/, 'and a submit that arrives anyway is dropped');
   assert.equal((form.match(/wireUpload\(form, async/g) || []).length, 2, 'both upload dialogs are wired by it');
 });
+
+// ---- a dataset made from data model files alone
+test('a model dataset\'s card says "Data model only" with its counts, and no patrols', () => {
+  const m = { id: 'm1', name: 'DEMO data model', kind: 'model', ca_id: 'DEMO', source_name: 'DEMO data model.zip', created_at: '2026-12-09T00:00:00+00:00', status: 'ready',
+              cas: [{ id: 'DEMO', n: 'DEMO' }], counts: { categories: 35, attributes: 120, configurable_models: 5 }, mine: true, shared_with: [] };
+  const h = P.renderHome([m, d], { support: false });
+  const card = h.slice(h.indexOf('href="#/datasets/m1"'), h.indexOf('href="#/datasets/a1"'));
+  assert.match(card, /<div>Data model only<\/div><div>35 categories<\/div><div>120 attributes<\/div><div>5 configurable models<\/div>/);
+  assert.doesNotMatch(card, /patrol|waypoint/i);
+  const backup = h.slice(h.indexOf('href="#/datasets/a1"'));
+  assert.match(backup, /<div>2,570 patrols<\/div><div>30,791 waypoints<\/div>/); assert.doesNotMatch(backup, /Data model only/);
+});

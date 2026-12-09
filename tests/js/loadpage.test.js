@@ -222,3 +222,34 @@ test('a plan shows its incidents, also where the window holds no patrol', () => 
   assert.match(row({ planned: 5, already_done: 0, incidents_planned: 2507, incidents_already_done: 40 }), /5 patrols to load · 2,507 incidents to load, 40 already done/);
   assert.doesNotMatch(row({ planned: 5, already_done: 0 }), /incidents to load/);
 });
+
+// ---- a load of a model dataset (options.model_only): the data model stage alone, and no patrol sections
+// what the plan builder gives from empty patrol inputs: some patrol sections are there all the same
+const MODEL_PLAN = { event_categories: { create: [{ label: 'Animals', value: 'animals' }], update: [] }, event_types: { create: [{ label: 'Elephant', value: 'patrol_elephant' }], update: [], differ: [] },
+  existing_event_types: 'keep', patrol_types: { create: [], update: [] }, universal_patrol_fields: 'merge', choices: { create: [], update: [] }, subjects: { create: [], update: [] }, roster: { group: null, add: 0 } };
+const modelLoad = { ...base, options: { language: 'en', event_category: 'smart-demo', scope: 'datamodel', model_only: true, roster_group: null }, mode: 'plan', status: 'planned',
+  stages: { datamodel: { status: 'done', metrics: { categories_created: 1, event_types_created: 1 } } }, plan: MODEL_PLAN };
+test('a model-only load draws one stage row, the data model\'s', () => {
+  const h = P.renderStages(modelLoad, false);
+  assert.equal((h.match(/<tr class=/g) || []).length, 1); assert.match(h, /Event types/);
+  assert.doesNotMatch(h, /Patrol setup|Preflight/);
+  assert.deepEqual(Array.from(P.stagesOf(modelLoad)), ['datamodel']);
+  assert.deepEqual(Array.from(P.stagesOf({ options: { scope: 'datamodel' } })), ['datamodel', 'patrol_datamodel']);
+  assert.deepEqual(Array.from(P.stagesOf({ options: { scope: 'all' } })), ['datamodel', 'patrol_datamodel', 'preflight', 'import']);
+  assert.deepEqual(Array.from(P.stagesOf({})), ['datamodel', 'patrol_datamodel', 'preflight', 'import']);
+});
+test('a model-only load\'s plan shows the event categories and types, and none of the patrol sections', () => {
+  const h = P.renderLoadPage(modelLoad, false);
+  assert.match(h, /<b>Event categories<\/b>/); assert.match(h, /<b>Event types<\/b>/); assert.match(h, /Elephant/);
+  for (const key of ['plan.patrolTypes', 'plan.universalFields', 'plan.choices', 'plan.subjects', 'plan.roster', 'plan.patrols', 'plan.incidents'])
+    assert.ok(!h.includes('<b>' + P.T(key) + '</b>'), key);
+  assert.doesNotMatch(h, /merge/, 'the universal patrol fields value is not shown either');
+});
+test('a load without model_only keeps its stages and its plan\'s patrol sections, as before', () => {
+  const dm = { ...modelLoad, options: { language: 'en', event_category: 'x', scope: 'datamodel' } };
+  assert.equal((P.renderStages(dm, false).match(/<tr class=/g) || []).length, 2);
+  assert.equal((P.renderStages({ ...base }, false).match(/<tr class=/g) || []).length, 4);
+  const plan = P.renderPlan(MODEL_PLAN);
+  assert.equal(P.renderPlan(MODEL_PLAN, false), plan);
+  for (const key of ['plan.patrolTypes', 'plan.universalFields', 'plan.choices', 'plan.subjects', 'plan.roster', 'plan.patrols']) assert.ok(plan.includes('<b>' + P.T(key) + '</b>'), key);
+});

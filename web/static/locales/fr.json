@@ -97,7 +97,9 @@
     "sharedWith": "partagé avec {{list}}",
     "uploaded": "téléversé le {{date}}",
     "ownedByYou": "vous appartient",
-    "tabBackup": "Sauvegarde"
+    "tabBackup": "Sauvegarde",
+    "modelOnly": "Modèle de données seulement",
+    "downloadFiles": "Télécharger les fichiers"
   },
   "backup": {
     "title": "Sauvegarde téléversée",
@@ -228,7 +230,13 @@
       "video_other": "{{count}} vidéos",
       "other_one": "{{count}} autre",
       "other_other": "{{count}} autres"
-    }
+    },
+    "categories_one": "{{count}} catégorie",
+    "categories_other": "{{count}} catégories",
+    "attributes_one": "{{count}} attribut",
+    "attributes_other": "{{count}} attributs",
+    "configurableModels_one": "{{count}} modèle configurable",
+    "configurableModels_other": "{{count}} modèles configurables"
   },
   "load": {
     "name": "{{area}} → {{site}}",
@@ -590,7 +598,19 @@
     "progress": "Téléversement : {{done}} sur {{total}}",
     "starting": "Téléversé. Démarrage de l'extraction…",
     "failed": "Échec du téléversement ({{status}})",
-    "failedNetwork": "Échec du téléversement (réseau)"
+    "failedNetwork": "Échec du téléversement (réseau)",
+    "kindBackup": "Une sauvegarde SMART ou un export de zone de conservation",
+    "kindModel": "Fichiers du modèle de données seulement",
+    "caId": "Code de la zone de conservation",
+    "caIdHint": "Utilisez le code que la zone a dans SMART, pour qu'un export complet ultérieur arrive au même endroit.",
+    "modelFiles": "Fichiers",
+    "modelFilesHint": "Un XML du modèle de données, et les XML des modèles configurables. Ou un seul .zip qui les contient.",
+    "modelFilesInvalid": "Choisissez des fichiers .xml, ou un seul .zip.",
+    "modelAgainHint": "Ces fichiers remplacent le modèle de données. Une sauvegarde ou un export complet a sa place dans un nouveau jeu de données.",
+    "chooseFiles": "Choisir des fichiers",
+    "andMore_one": "{{name}} et {{count}} autre",
+    "andMore_other": "{{name}} et {{count}} autres",
+    "modelFilesTooLarge": "Ces fichiers dépassent 100 Mo. Choisissez-les dans un seul .zip."
   },
   "siteDialog": {
     "title": "Ajouter un site EarthRanger",
@@ -639,7 +659,9 @@
     "hintAll": "Laissez les dates vides pour charger toutes les patrouilles et tous les incidents. Une patrouille est dans la période si elle commence à l'une des dates ou entre les deux, un incident s'il a été enregistré à l'une des dates ou entre les deux.",
     "makePlan": "Établir le plan",
     "windowBackwards": "La période commence après sa fin.",
-    "about": "En savoir plus : {{field}}"
+    "about": "En savoir plus : {{field}}",
+    "modelOnlyNote": "Ce chargement crée des types d'événement et leurs choix. Le jeu de données n'a pas de patrouilles.",
+    "modelLanguageHint": "Choisissez la langue que le site doit afficher. Un export complet ultérieur devra être chargé avec la même."
   },
   "share": {
     "title": "Partager « {{name}} »",

@@ -97,7 +97,9 @@
     "sharedWith": "compartilhado com {{list}}",
     "uploaded": "enviado em {{date}}",
     "ownedByYou": "pertence a você",
-    "tabBackup": "Backup"
+    "tabBackup": "Backup",
+    "modelOnly": "Só o modelo de dados",
+    "downloadFiles": "Baixar os arquivos"
   },
   "backup": {
     "title": "Backup enviado",
@@ -228,7 +230,13 @@
       "video_other": "{{count}} vídeos",
       "other_one": "{{count}} outro",
       "other_other": "{{count}} outros"
-    }
+    },
+    "categories_one": "{{count}} categoria",
+    "categories_other": "{{count}} categorias",
+    "attributes_one": "{{count}} atributo",
+    "attributes_other": "{{count}} atributos",
+    "configurableModels_one": "{{count}} modelo configurável",
+    "configurableModels_other": "{{count}} modelos configuráveis"
   },
   "load": {
     "name": "{{area}} → {{site}}",
@@ -590,7 +598,19 @@
     "progress": "Enviando {{done}} de {{total}}",
     "starting": "Enviado. Iniciando a extração…",
     "failed": "Falha no envio ({{status}})",
-    "failedNetwork": "Falha no envio (rede)"
+    "failedNetwork": "Falha no envio (rede)",
+    "kindBackup": "Um backup do SMART ou uma exportação de Área de Conservação",
+    "kindModel": "Só arquivos do modelo de dados",
+    "caId": "Código da área de conservação",
+    "caIdHint": "Use o código que a área tem no SMART, para que uma exportação completa posterior chegue ao mesmo lugar.",
+    "modelFiles": "Arquivos",
+    "modelFilesHint": "Um XML do modelo de dados, e os XML dos modelos configuráveis. Ou um único .zip que os contenha.",
+    "modelFilesInvalid": "Escolha arquivos .xml, ou um único .zip.",
+    "modelAgainHint": "Estes arquivos substituem o modelo de dados. Um backup ou uma exportação completa deve ir em um novo conjunto de dados.",
+    "chooseFiles": "Escolher arquivos",
+    "andMore_one": "{{name}} e mais {{count}}",
+    "andMore_other": "{{name}} e mais {{count}}",
+    "modelFilesTooLarge": "Estes arquivos passam de 100 MB. Escolha-os em um único .zip."
   },
   "siteDialog": {
     "title": "Adicionar um site do EarthRanger",
@@ -639,7 +659,9 @@
     "hintAll": "Deixe as datas vazias para carregar todas as patrulhas e todos os incidentes. Uma patrulha está no intervalo quando começa em uma das datas ou entre elas, um incidente quando foi registrado em uma das datas ou entre elas.",
     "makePlan": "Fazer o plano",
     "windowBackwards": "O intervalo começa depois do fim.",
-    "about": "Mais informações: {{field}}"
+    "about": "Mais informações: {{field}}",
+    "modelOnlyNote": "Esta carga cria tipos de evento e suas opções. O conjunto de dados não tem patrulhas.",
+    "modelLanguageHint": "Escolha o idioma que o site deve mostrar. Uma exportação completa posterior deve ser carregada com o mesmo."
   },
   "share": {
     "title": "Compartilhar \"{{name}}\"",
