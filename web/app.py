@@ -627,7 +627,8 @@ def create_load(id: str, req: LoadCreate, user=Depends(current_user)):
     entry = next((e for e in doc.get("export") or [] if e.get("dir") == req.ca_id), None)
     if not entry:
         raise ApiError(400, "no_bundle", "No migration bundle for that conservation area; re-extract the dataset")
-    scope = req.options.get("scope") or "all"
+    model_only = doc.get("kind") == "model"
+    scope = req.options.get("scope") or ("datamodel" if model_only else "all")
     if scope not in LOAD_SCOPES:
         raise ApiError(400, "scope_invalid", "What to load must be the data model only, or the data model, patrols and incidents")
     since, until = _window_date(req.options.get("since"), "start"), _window_date(req.options.get("until"), "end")
@@ -673,8 +674,9 @@ def create_load(id: str, req: LoadCreate, user=Depends(current_user)):
     load_id = store.create_load({
         "dataset_id": id, "ca_id": req.ca_id, "site_id": site["id"], "owner_uid": user["uid"], "owner_email": user["email"],
         "options": {"language": language, "configurable_model": cm, "event_type_set": set_name,
-                    "roster_group": (req.options.get("roster_group") or "").strip() or None,
-                    "event_category": category, "existing_event_types": existing, "scope": scope, "since": since, "until": until},
+                    "roster_group": None if model_only else (req.options.get("roster_group") or "").strip() or None,
+                    "event_category": category, "existing_event_types": existing, "scope": scope, "since": since, "until": until,
+                    **({"model_only": True} if model_only else {})},
         "status": "planning", "stage": None, "claimed_at": now(),   # created holding its slot: no claim race
         "created_at": now(), "updated_at": now(), "continuations": 0,
         "plan": None, "findings": [], "progress": None, "log_tail": None, "error": None})

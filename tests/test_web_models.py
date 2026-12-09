@@ -91,3 +91,79 @@ def test_an_old_dataset_reads_as_a_backup(client):
                                  "owner_email": "dev@earthranger.com", "owner_uid": "dev_dev_at_earthranger_com", "shared_with": []})
     got = c.get(f"/api/datasets/{id}").json()
     assert got["kind"] is None and got["ca_id"] is None
+
+
+MODEL_ENTRY = {"ca_id": "ALPHA", "dir": "ALPHA", "name": "ALPHA", "languages": ["en"], "default_language": "en",
+               "configurable_models": [{"uuid": "abc", "label": "Mobile"}], "patrols": 0, "waypoints": 0, "incidents": 0,
+               "observations": 0, "attachments": 0, "attachment_kinds": {}, "timezone": None, "model_only": True}
+OWNER = {"owner_email": "dev@earthranger.com", "owner_uid": "dev_dev_at_earthranger_com", "shared_with": []}
+STAMP = "2026-10-21T00:00:00+00:00"
+
+
+def _seed(app, kind="model", export=None):
+    """A ready dataset and a site; a model dataset's export has no bundle folder on disk."""
+    store = app.get_store()
+    doc = {"name": "x", "source_name": "m.zip", "status": "ready", "export": [export or MODEL_ENTRY],
+           "created_at": STAMP, "updated_at": STAMP, **OWNER}
+    if kind:
+        doc["kind"] = kind
+    ds = store.create(doc)
+    site = store.create_site({"name": "s", "url": "example.pamdas.org", "created_at": STAMP, **OWNER}, "tok")
+    return ds, site
+
+
+@pytest.fixture
+def launches(client, monkeypatch):
+    app, _ = client
+    calls = []
+    monkeypatch.setattr(app.get_store(), "start_load", lambda id, mode: calls.append((id, mode)) or "exec-1")
+    return calls
+
+
+def _load_of(client, options=None, **seed):
+    app, c = client
+    ds, site = _seed(app, **seed)
+    r = c.post(f"/api/datasets/{ds}/loads", json={"ca_id": "ALPHA", "site_id": site, "options": options or {}})
+    return app, r
+
+
+def test_a_model_load_defaults_to_the_data_model(client, launches):
+    app, r = _load_of(client)
+    assert r.status_code == 201, r.text
+    assert r.json()["options"]["scope"] == "datamodel"
+    assert app.get_store().get_load(r.json()["id"])["options"]["model_only"] is True
+    assert launches
+
+
+def test_a_model_load_cannot_take_patrols(client, launches):
+    _, r = _load_of(client, {"scope": "all"})
+    assert r.status_code == 400 and r.json()["code"] == "no_patrols"
+
+
+def test_a_model_load_drops_the_roster_group(client, launches):
+    app, r = _load_of(client, {"roster_group": "Rangers"})
+    assert r.status_code == 201, r.text
+    assert app.get_store().get_load(r.json()["id"])["options"]["roster_group"] is None
+
+
+def test_a_model_load_refuses_a_window(client, launches):
+    _, r = _load_of(client, {"since": "2026-01-01"})
+    assert r.status_code == 400 and r.json()["code"] == "window_without_patrols"
+
+
+def test_a_model_load_names_its_set_and_category_as_any_load(client, launches):
+    from findings import ca_identifier, set_category
+
+    app, r = _load_of(client, {"configurable_model": "abc"})
+    assert r.status_code == 201, r.text
+    o = app.get_store().get_load(r.json()["id"])["options"]
+    assert o["event_type_set"] == "Mobile" and o["event_category"] == set_category("Mobile")
+    _, r = _load_of(client)
+    assert r.status_code == 201, r.text
+    assert app.get_store().get_load(r.json()["id"])["options"]["event_category"] == ca_identifier("ALPHA")
+
+
+def test_a_backup_load_has_no_model_only_option(client, launches):
+    app, r = _load_of(client, kind=None, export={**MODEL_ENTRY, "model_only": False, "patrols": 3})
+    assert r.status_code == 201, r.text
+    assert "model_only" not in app.get_store().get_load(r.json()["id"])["options"]
