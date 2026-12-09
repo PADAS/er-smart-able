@@ -502,3 +502,19 @@ def test_a_model_name_is_stripped(tmp_path):
 def test_a_data_model_element_without_a_key_is_refused(tmp_path, what, dm):
     with pytest.raises(ModelRefusal, match=rf"dm\.xml.* {what} has no key"):
         read_upload(make_zip(tmp_path, {"dm.xml": dm}))
+
+
+@pytest.mark.parametrize("bad", [
+    b'<?xml version="1.0" encoding="no-such-enc"?><DataModel/>',                       # LookupError
+    '<?xml version="1.0" encoding="Shift_JIS"?><DataModel/>'.encode("shift_jis"),     # ValueError: multi-byte
+])
+def test_holds_model_xml_is_false_for_an_xml_it_cannot_parse(tmp_path, bad):
+    assert holds_model_xml(make_zip(tmp_path, {"x.xml": bad})) is False
+
+
+def test_holds_model_xml_is_false_for_a_corrupt_compressed_xml(tmp_path):
+    p = _zeros_zip(tmp_path / "up.zip", {"dm.xml": dm_xml()})
+    data = p.read_bytes()
+    start = 30 + len("dm.xml")
+    p.write_bytes(data[:start] + b"\xff" + data[start + 1:])   # zlib.error: invalid block type
+    assert holds_model_xml(p) is False

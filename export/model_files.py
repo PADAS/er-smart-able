@@ -106,7 +106,10 @@ def _root_is_model(z: zipfile.ZipFile, info: zipfile.ZipInfo) -> bool:
         with z.open(info) as f:
             _, root = next(ET.iterparse(f, events=("start",)))
         return local(root.tag) in ("DataModel", "ConfigurableModel")
-    except (ET.ParseError, StopIteration, zipfile.BadZipFile, OSError, RuntimeError, NotImplementedError):
+    # an entry that cannot be read or parsed, whatever the reason, is not a model: this check only recognises
+    # model files, and must never be what fails a job (a backup's own extraction refuses a bad zip itself)
+    except (ET.ParseError, StopIteration, LookupError, ValueError, zipfile.BadZipFile, OSError, EOFError,
+            RuntimeError, NotImplementedError, zlib.error, lzma.LZMAError):
         return False
 
 

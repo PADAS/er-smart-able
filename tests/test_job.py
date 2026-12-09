@@ -579,3 +579,19 @@ def test_a_zip_of_unrelated_xml_uploaded_as_a_backup_is_not_stopped_by_the_check
     store = UploadedZipStore(tmp_path, {"pom.xml": "<project/>"}, {})
     assert run(store, FakeProc(["ok"])) == 0
     assert store.doc["status"] == "ready"
+
+
+@pytest.mark.parametrize("bad", [
+    b'<?xml version="1.0" encoding="no-such-enc"?><a/>',
+    '<?xml version="1.0" encoding="Shift_JIS"?><a/>'.encode("shift_jis"),
+])
+def test_a_zip_of_an_unreadable_xml_without_kind_goes_on_to_the_extraction(run, tmp_path, bad):
+    store = UploadedZipStore(tmp_path, {"x.xml": bad}, {})
+    started = []
+
+    def popen(*a, **k):
+        started.append(a)
+        return FakeProc(["ok"])
+    assert run(store, None, popen=popen) == 0
+    assert started, "the existing extraction was started"
+    assert store.doc["status"] == "ready"
