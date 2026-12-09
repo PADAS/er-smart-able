@@ -573,3 +573,9 @@ def test_the_log_names_ignored_files(run, tmp_path):
     store = UploadedZipStore(tmp_path, {"dm.xml": DM, "readme.txt": "hi"}, {"kind": "model", "ca_id": "ALPHA"})
     assert run(store, None, popen=no_popen) == 0
     assert "readme.txt" in store.doc["log_tail"]
+
+
+def test_a_zip_of_unrelated_xml_uploaded_as_a_backup_is_not_stopped_by_the_check(run, tmp_path):
+    store = UploadedZipStore(tmp_path, {"pom.xml": "<project/>"}, {})
+    assert run(store, FakeProc(["ok"])) == 0
+    assert store.doc["status"] == "ready"

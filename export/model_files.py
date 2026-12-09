@@ -81,20 +81,34 @@ def _is_junk(name: str) -> bool:
     return parts[-1].startswith("._") or "__MACOSX" in parts[:-1]
 
 
+MAX_MODEL_BYTES = 50 * 1024 * 1024   # a model file larger than this is not read to find its root
+
+
 def holds_model_xml(source) -> bool:
-    """Whether the zip holds at least one .xml file that is not macOS metadata. `source` is a path,
-    an open seekable file or a ZipFile; only the zip's directory is read."""
+    """Whether the zip holds at least one .xml file, not macOS metadata, whose root element is a
+    DataModel or a ConfigurableModel. `source` is a path, an open seekable file or a ZipFile; only the
+    directory and the start of each candidate file are read."""
     try:
         if isinstance(source, zipfile.ZipFile):
-            return _lists_xml(source)
+            return _lists_model(source)
         with zipfile.ZipFile(source) as z:
-            return _lists_xml(z)
+            return _lists_model(z)
     except (zipfile.BadZipFile, OSError):
         return False
 
 
-def _lists_xml(z: zipfile.ZipFile) -> bool:
+def _root_is_model(z: zipfile.ZipFile, info: zipfile.ZipInfo) -> bool:
+    try:
+        with z.open(info) as f:
+            _, root = next(ET.iterparse(f, events=("start",)))
+        return local(root.tag) in ("DataModel", "ConfigurableModel")
+    except (ET.ParseError, StopIteration, zipfile.BadZipFile, OSError, RuntimeError, NotImplementedError):
+        return False
+
+
+def _lists_model(z: zipfile.ZipFile) -> bool:
     return any(not i.is_dir() and i.filename.lower().endswith(".xml") and not _is_junk(i.filename)
+               and i.file_size <= MAX_MODEL_BYTES and _root_is_model(z, i)
                for i in z.infolist())
 
 

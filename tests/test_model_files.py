@@ -154,8 +154,8 @@ def test_is_backup():
 
 
 def test_holds_model_xml(tmp_path):
-    assert holds_model_xml(make_zip(tmp_path, {"a/dm.xml": "<x/>"}))
-    assert not holds_model_xml(make_zip(tmp_path, {"__MACOSX/._a.xml": "x", "n.txt": "x"}, name="n.zip"))
+    assert holds_model_xml(make_zip(tmp_path, {"a/dm.xml": dm_xml()}))
+    assert not holds_model_xml(make_zip(tmp_path, {"__MACOSX/._a.xml": dm_xml(), "n.txt": "x"}, name="n.zip"))
     (tmp_path / "bad.zip").write_bytes(b"nope")
     assert not holds_model_xml(tmp_path / "bad.zip")
 
@@ -318,15 +318,24 @@ def test_the_same_models_again_keep_their_uuids(tmp_path):
     assert runs[0] == runs[1]
 
 
-def test_holds_model_xml_reads_an_open_file_or_a_zip(tmp_path):
-    p = make_zip(tmp_path, {"a/dm.xml": "<x/>"})
-    with open(p, "rb") as f:
-        assert holds_model_xml(f)
-    with zipfile.ZipFile(p) as z:
-        assert holds_model_xml(z)
-    q = make_zip(tmp_path, {"n.txt": "x"}, name="n.zip")
-    with open(q, "rb") as f:
-        assert not holds_model_xml(f)
-    with open(tmp_path / "n.zip", "rb") as f:
-        f.seek(5)
-        assert not holds_model_xml(io.BytesIO(b"not a zip"))
+def test_holds_model_xml_is_decided_by_the_root_element(tmp_path):
+    cases = [({"cm.xml": cm_xml()}, True), ({"x/dm.xml": dm_xml(ns=None)}, True),
+             ({"p.xml": "<project/>"}, False), ({"bad.xml": "<DataModel"}, False),
+             ({"bad.xml": "<DataModel", "ok.xml": dm_xml()}, True), ({"n.txt": "x"}, False)]
+    for n, (files, want) in enumerate(cases):
+        p = make_zip(tmp_path, files, name=f"c{n}.zip")
+        with open(p, "rb") as f:
+            assert holds_model_xml(f) is want, files
+        with zipfile.ZipFile(p) as z:
+            assert holds_model_xml(z) is want, files
+        assert holds_model_xml(p) is want, files
+
+
+def test_holds_model_xml_skips_an_entry_too_large_to_be_a_model(tmp_path, monkeypatch):
+    import export.model_files as mf
+    monkeypatch.setattr(mf, "MAX_MODEL_BYTES", 10)
+    assert not holds_model_xml(make_zip(tmp_path, {"dm.xml": dm_xml()}))
+
+
+def test_holds_model_xml_is_false_for_a_file_that_is_not_a_zip():
+    assert not holds_model_xml(io.BytesIO(b"not a zip"))
