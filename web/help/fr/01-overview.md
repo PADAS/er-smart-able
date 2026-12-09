@@ -21,3 +21,9 @@ Il vous faut un seul fichier, pas les trois. L'application accepte n'importe leq
 - **Un dossier SMART Desktop compressé.** Compressez en zip tout le dossier à partir duquel SMART Desktop s'exécute, SMART Desktop étant fermé. Utilisez cette solution lorsque vous ne pouvez pas lancer SMART pour faire un export ou une sauvegarde.
 
 Téléversez le `.zip` tel quel. Ne le décompressez pas, et ne téléversez pas un fichier qui se trouve à l'intérieur.
+
+## De SMART : fichiers du modèle de données seulement {#model-only}
+
+Quand vous n'avez que ce que produit « exporter le modèle de données » de SMART, vous n'avez pas besoin d'une sauvegarde. Choisissez **Fichiers du modèle de données seulement** dans la fenêtre de téléversement et indiquez le **Code de la zone de conservation** : utilisez le code que la zone a dans SMART, pour qu'un export complet de cette zone, téléversé plus tard, arrive au même endroit. Choisissez ensuite un `.xml` de modèle de données et autant de `.xml` de modèles configurables que vous voulez, ensemble, ou un seul `.zip` qui les contient.
+
+Le jeu de données apparaît comme **Modèle de données seulement**. Il montre l'onglet **Modèle de données** et aucun autre : il n'y a ni patrouilles, ni points de passage, ni observations à parcourir, ni à charger. **Télécharger les fichiers** vous rend les fichiers exactement tels que vous les avez téléversés. Le genre d'un jeu de données est fixé à sa création : on ne peut pas y téléverser une sauvegarde, ni téléverser des fichiers de modèle de données dans un jeu de données de sauvegarde. Pour téléverser une sauvegarde de la même zone, créez un nouveau jeu de données. Voir *Charger un jeu de données* pour ce que fait un chargement de celui-ci.

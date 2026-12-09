@@ -21,3 +21,9 @@ You need one file, not all three. The app accepts any one of these, as a single 
 - **A zipped SMART Desktop folder.** Zip the whole folder SMART Desktop runs from, with SMART Desktop closed. Use this when you cannot run SMART to make an export or a backup.
 
 Upload the `.zip` as it is. Do not unzip it, and do not upload a file from inside it.
+
+## From SMART: data model files only {#model-only}
+
+When all you have is what SMART's "export data model" produces, you do not need a backup. Choose **Data model files only** in the upload dialog and give the **Conservation area code**: use the code the area has in SMART, so that a full export of it, uploaded later, lands in the same place. Then choose one data model `.xml` and any number of configurable model `.xml` files, together, or one `.zip` holding them.
+
+The dataset is listed as **Data model only**. It shows the **Data model** tab and no other: there are no patrols, waypoints or observations to browse, and none to load. **Download files** gives you back the files exactly as you uploaded them. A dataset's kind is set when it is made: a backup cannot be uploaded into it, and data model files cannot be uploaded into a backup dataset. To upload a backup of the same area, make a new dataset. See *Loading a dataset* for what a load of it does.

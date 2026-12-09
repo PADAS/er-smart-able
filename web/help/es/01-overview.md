@@ -21,3 +21,9 @@ Necesita un solo archivo, no los tres. La aplicación acepta cualquiera de estos
 - **Una carpeta de SMART Desktop comprimida.** Comprima en zip toda la carpeta desde la que se ejecuta SMART Desktop, con SMART Desktop cerrado. Use esta opción cuando no pueda ejecutar SMART para hacer una exportación o una copia de seguridad.
 
 Suba el `.zip` tal como está. No lo descomprima, y no suba un archivo de su interior.
+
+## De SMART: solo archivos del modelo de datos {#model-only}
+
+Cuando solo tiene lo que produce «exportar modelo de datos» de SMART, no necesita una copia de seguridad. Elija **Solo archivos del modelo de datos** en el cuadro de subida e indique el **Código del área de conservación**: use el código que el área tiene en SMART, para que una exportación completa de ella, subida más tarde, quede en el mismo lugar. Después elija un `.xml` del modelo de datos y cualquier número de `.xml` de modelos configurables, todos juntos, o un solo `.zip` que los contenga.
+
+El conjunto de datos aparece como **Solo el modelo de datos**. Muestra la pestaña **Modelo de datos** y ninguna otra: no hay patrullas, puntos de ruta ni observaciones que explorar, ni que cargar. **Descargar los archivos** le devuelve los archivos exactamente como los subió. El tipo de un conjunto de datos se fija al crearlo: no se puede subir una copia de seguridad en él, ni subir archivos del modelo de datos en un conjunto de datos de copia de seguridad. Para subir una copia de seguridad de la misma área, cree un conjunto de datos nuevo. En *Cargar un conjunto de datos* está lo que hace una carga de este.

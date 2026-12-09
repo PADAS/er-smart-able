@@ -21,3 +21,9 @@ Unahitaji faili moja tu, si zote tatu. Programu inakubali mojawapo ya hizi, kama
 - **Folda ya SMART Desktop iliyobanwa (zip).** Bana folda nzima ambayo SMART Desktop inaendeshwa kutoka kwake, SMART Desktop ikiwa imefungwa. Tumia njia hii usipoweza kuendesha SMART ili kuhamisha eneo au kutengeneza chelezo.
 
 Pakia `.zip` jinsi ilivyo. Usiibanue (unzip), na usipakie faili iliyo ndani yake.
+
+## Kutoka SMART: faili za moduli data pekee {#model-only}
+
+Ukiwa na kile tu ambacho «hamisha moduli data» ya SMART inatoa, huhitaji chelezo. Chagua **Faili za moduli data pekee** kwenye dirisha la kupakia, kisha toa **Msimbo wa eneo la hifadhi**: tumia msimbo ambao eneo hilo lina kwenye SMART, ili faili kamili iliyohamishwa ya eneo hilo, ukiipakia baadaye, ifike mahali pamoja. Kisha chagua `.xml` moja ya moduli data na `.xml` za moduli zilizosanidiwa kwa idadi yoyote, pamoja, au `.zip` moja yenye hizo zote.
+
+Seti ya data inaonekana kama **Moduli data pekee**. Inaonyesha kichupo cha **Moduli data** tu: hakuna doria, vituo vya njia wala uchunguzi wa kuvinjari, wala wa kuingiza. **Pakua faili** inakurudishia faili kama ulivyozipakia. Aina ya seti ya data huwekwa inapoundwa: huwezi kupakia chelezo ndani yake, wala kupakia faili za moduli data kwenye seti ya data ya chelezo. Ili kupakia chelezo ya eneo hilo hilo, tengeneza seti mpya ya data. Tazama *Kuingiza seti ya data* kujua uingizaji wa seti hii hufanya nini.

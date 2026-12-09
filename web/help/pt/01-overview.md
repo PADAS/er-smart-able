@@ -21,3 +21,9 @@ Você precisa de um arquivo só, não dos três. O aplicativo aceita qualquer um
 - **Uma pasta do SMART Desktop compactada.** Compacte em zip a pasta inteira a partir da qual o SMART Desktop é executado, com o SMART Desktop fechado. Use esta opção quando não puder executar o SMART para fazer uma exportação ou um backup.
 
 Envie o `.zip` como ele está. Não o descompacte, e não envie um arquivo de dentro dele.
+
+## Do SMART: só arquivos do modelo de dados {#model-only}
+
+Quando você só tem o que o «exportar modelo de dados» do SMART produz, não precisa de um backup. Escolha **Só arquivos do modelo de dados** na janela de envio e informe o **Código da área de conservação**: use o código que a área tem no SMART, para que uma exportação completa dela, enviada depois, caia no mesmo lugar. Depois escolha um `.xml` do modelo de dados e quantos `.xml` de modelos configuráveis quiser, todos juntos, ou um único `.zip` que os contenha.
+
+O conjunto de dados aparece como **Só o modelo de dados**. Ele mostra a aba **Modelo de dados** e nenhuma outra: não há patrulhas, pontos de passagem nem observações para explorar, nem para carregar. **Baixar os arquivos** devolve os arquivos exatamente como você os enviou. O tipo de um conjunto de dados é definido ao criá-lo: não se pode enviar um backup para dentro dele, nem enviar arquivos do modelo de dados para um conjunto de dados de backup. Para enviar um backup da mesma área, crie um novo conjunto de dados. Veja *Carregar um conjunto de dados* para saber o que faz uma carga dele.
