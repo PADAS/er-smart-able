@@ -217,7 +217,7 @@ class Runner:
             self._log(f"token works as {who}")
             export_dir = Path(self.store.fetch_export(self.dataset_id, load["ca_id"], self.work / "export"))
             dry = self.mode == "plan"
-            model_only = stages_of(load["options"]) == ("datamodel",)
+            model_only = load["options"].get("model_only") is True
             bound_http_timeouts(self.network_timeout)
             # a model dataset's export holds the model files alone: no bundle, so nothing of patrols is read
             m = self.migration_factory(workers=self.workers, export_dir=export_dir, bundle_dir=None if model_only else export_dir / "bundle",
