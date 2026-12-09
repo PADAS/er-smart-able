@@ -36,10 +36,10 @@ function makeDom(log) {
   return { doc, el: s => byKey(s) };
 }
 
-async function run(files, hash) {
+async function run(files, hash, stored = {}) {
   const log = { html: [], fetched: [] };
   const { doc, el } = makeDom(log);
-  const ls = new Map();
+  const ls = new Map(Object.entries(stored));   // what localStorage held before the page opened
   const history = { state: null, replaceState(s) { history.state = s; }, pushState(s) { history.state = s; } };
   const ctx = {
     console, document: doc, history, navigator: { languages: ['en'] }, Option: function () {}, requestAnimationFrame() {},
@@ -88,6 +88,14 @@ test('a hash or a stored tab that names another tab falls back to the Data model
   }
   const r = await run({ meta: [modelMeta], datamodel: [dmDoc] }, '#datamodel');
   assert.equal(r.tab(), 'datamodel');
+});
+
+test('a model dataset leaves the stored tab as it found it, so the next backup opens where the last one was left', async () => {
+  const r = await run({ meta: [modelMeta], datamodel: [dmDoc] }, '', { tab: 'patrols' });
+  assert.equal(r.tab(), 'datamodel');
+  assert.equal(r.stored('tab'), 'patrols');
+  const none = await run({ meta: [modelMeta], datamodel: [dmDoc] });
+  assert.equal(none.stored('tab'), undefined, 'nothing was stored');
 });
 
 test('a model dataset whose datamodel file is missing says so, and asks for nothing else', async () => {

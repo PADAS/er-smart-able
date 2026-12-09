@@ -838,7 +838,7 @@ async function boot() {
     try { const saved = localStorage.getItem('tab'); if (offeredTabs().includes(saved)) TAB = saved; } catch (e) {}
     const st = history.state && offeredTabs().includes(history.state.tab) ? history.state : viewFromHash();
     if (st.tab) TAB = st.tab;
-    try { localStorage.setItem('tab', TAB); } catch (e) {}
+    rememberTab();
     history.replaceState({ ...st, tab: TAB, dr: st.dr || null }, '', viewHash(TAB, st.dr));
     render();
     if (st.dr) showDrawer(st.dr, st.scroll);
@@ -2553,6 +2553,8 @@ function backButton(d, label, dr) {
 const TABS = ['overview','patrols', 'rangers','map','observations','datamodel','profiles','schema'];
 // the tabs this dataset offers: a dataset of data model files has that one
 const offeredTabs = () => D.meta && D.meta.model_only ? ['datamodel'] : TABS;
+// the tab the next dataset opens on; a model dataset has one tab, nothing to remember, and leaves the backup's alone
+function rememberTab() { if (D.meta && D.meta.model_only) return; try { localStorage.setItem('tab', TAB); } catch (e) {} }
 const viewKey = dr => dr ? dr.k + '/' + dr.id : '';
 const viewHash = (tab, dr) => '#' + tab + (dr ? '/' + viewKey(dr) : '');
 const curView = () => history.state || { tab: TAB, dr: null };
@@ -2584,7 +2586,7 @@ async function showDrawer(dr, scroll) {
 // Show the view from a history entry: the tab first, then its drawer (or none)
 async function showView(st) {
   if (st.tab !== TAB) {
-    TAB = st.tab; try { localStorage.setItem('tab', TAB); } catch (e) {}
+    TAB = st.tab; rememberTab();
     closeDrawer(); render();
   }
   if (st.dr) await showDrawer(st.dr, st.scroll); else closeDrawer();
