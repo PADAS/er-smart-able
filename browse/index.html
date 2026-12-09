@@ -620,7 +620,7 @@ function _navEntry(current, nav, href, icon, text, off) {
 
 // state: { doc: 'app'|'browser', hosted, signedIn, dataset: null|{id, name, ready, loadTabs}, current,
 //          lang, languages: [{code, name}], theme: 'system'|'light'|'dark', email, version,
-//          open: false when the sidebar is folded }
+//          open: false when the sidebar is folded, views: the ids of the data views to list (all when absent) }
 function renderRail(state, label) {
   var s = state || {}, d = s.dataset, browser = s.doc === 'browser', hosted = s.hosted !== false;
   var app = browser ? '/' : '';   // the app's addresses, as seen from each document
@@ -648,6 +648,7 @@ function renderRail(state, label) {
       '<div id="railFilter"></div>';
     for (var i = 0; i < NAV_DATA.length; i++) {
       var v = NAV_DATA[i];
+      if (s.views && s.views.indexOf(v[0]) < 0) continue;
       h += _navEntry(s.current, 'data:' + v[0], browser ? '#' + v[0] : '/d/' + d.id + '/#' + v[0], v[2], label('nav.view.' + v[0], v[1]), !browser && !d.ready);
     }
   }
@@ -741,7 +742,7 @@ function drawRail() {
   $('#caHold').appendChild($('#caSel'));   // the filter outlives the redraw
   $('#rail').innerHTML = renderRail({ doc: 'browser', hosted: !!HOSTED, signedIn: !!HOSTED, dataset: RAIL.dataset, current: 'data:' + TAB,
     lang: RAIL.lang, languages: RAIL.languages, theme: storedTheme(), email: RAIL.email, version: RAIL.version,
-    open: document.documentElement.getAttribute('data-nav') !== 'closed' }, railLabel);
+    open: document.documentElement.getAttribute('data-nav') !== 'closed', views: offeredTabs() }, railLabel);
   if (RAIL.ready) $('#railFilter').appendChild($('#caSel'));
   $('#railToggle').onclick = () => setNav(document.documentElement.getAttribute('data-nav') === 'closed' ? 'open' : 'closed');
   $('#rail').querySelectorAll('a[data-nav^="data:"]').forEach(a => a.onclick = e => {
@@ -795,11 +796,22 @@ async function boot() {
   drawRail();     // the views at once; the dataset's name and the app's links when the app answers
   hostedRail();
   try {
-    const [meta, cats, patrols, bounds, emps, atts] = await Promise.all(
-      ['meta','categories','patrols','boundaries','employees','attachments'].map(getJSON));
-    D.meta = meta[0]; D.cats = cats; D.patrols = patrols; D.bounds = bounds;
+    const meta = await getJSON('meta');
+    D.meta = meta[0];
     D.meta.cas = D.meta.cas || []; // null in data built before the SQL coalesced it, for a database with no CAs
     checkDataFormat();
+    if (D.meta.model_only) {
+      // a dataset of data model files only: data/ holds meta and datamodel, and nothing else is asked for.
+      // What the other files would have built is left empty, so the page's indexes and chrome work on it.
+      D.dm = await getJSON('datamodel');
+      D.cats = []; D.patrols = []; D.bounds = []; D.emps = []; D.atts = []; D.tz = null;
+      D.profiles = { profiles: [], types: [], entities: [], records: [] };
+      index();
+      D.wps = []; D.obs = [];
+    } else {
+    const [cats, patrols, bounds, emps, atts] = await Promise.all(
+      ['categories','patrols','boundaries','employees','attachments'].map(getJSON));
+    D.cats = cats; D.patrols = patrols; D.bounds = bounds;
     D.emps = emps; D.atts = atts;
     // optional: files attached to an observation, shown with their waypoint's. Absent from data built
     // before they were listed, and when the backup has no such table
@@ -819,10 +831,12 @@ async function boot() {
     $('#loading').textContent = 'Loading waypoints and observations…';
     const [wps, obs] = await Promise.all([getJSON('waypoints'), getJSON('observations')]);
     D.wps = wps; D.obs = obs;
+    }
     indexHeavy();
     buildHeader();
-    try { const saved = localStorage.getItem('tab'); if (TABS.includes(saved)) TAB = saved; } catch (e) {}
-    const st = history.state && TABS.includes(history.state.tab) ? history.state : viewFromHash();
+    if (!offeredTabs().includes(TAB)) TAB = offeredTabs()[0];
+    try { const saved = localStorage.getItem('tab'); if (offeredTabs().includes(saved)) TAB = saved; } catch (e) {}
+    const st = history.state && offeredTabs().includes(history.state.tab) ? history.state : viewFromHash();
     if (st.tab) TAB = st.tab;
     try { localStorage.setItem('tab', TAB); } catch (e) {}
     history.replaceState({ ...st, tab: TAB, dr: st.dr || null }, '', viewHash(TAB, st.dr));
@@ -2537,6 +2551,8 @@ function backButton(d, label, dr) {
    from, and scroll is where the drawer was when the view was left. The hash
    carries tab and drawer too (#patrols/patrol/<uuid>), so a link reopens it. */
 const TABS = ['overview','patrols', 'rangers','map','observations','datamodel','profiles','schema'];
+// the tabs this dataset offers: a dataset of data model files has that one
+const offeredTabs = () => D.meta && D.meta.model_only ? ['datamodel'] : TABS;
 const viewKey = dr => dr ? dr.k + '/' + dr.id : '';
 const viewHash = (tab, dr) => '#' + tab + (dr ? '/' + viewKey(dr) : '');
 const curView = () => history.state || { tab: TAB, dr: null };
@@ -2545,7 +2561,7 @@ function viewFromHash() {
   try { h = decodeURIComponent((location.hash || '').slice(1)); } catch (e) { return {}; } // a malformed link
   const [tab, k, ...rest] = h.split('/');
   const id = rest.join('/');
-  if (!TABS.includes(tab)) return {};
+  if (!offeredTabs().includes(tab)) return {};
   if (!k || !id) return { tab };
   return { tab, dr: { k, id: k === 'entity' ? +id : id } };
 }
@@ -2604,7 +2620,7 @@ $('#drawer').addEventListener('scroll', () => {
 window.addEventListener('popstate', e => {
   if (!D.wpBy) return; // still loading
   // a hand-edited hash arrives with no state of its own
-  const st = e.state && TABS.includes(e.state.tab) ? e.state : { tab: TAB, ...viewFromHash() };
+  const st = e.state && offeredTabs().includes(e.state.tab) ? e.state : { tab: TAB, ...viewFromHash() };
   if (!e.state) history.replaceState({ ...st, dr: st.dr || null }, '');
   showView({ ...st, dr: st.dr || null });
 });

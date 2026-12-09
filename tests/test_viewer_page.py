@@ -61,3 +61,16 @@ def test_the_first_view_is_named_summary_and_keeps_its_address():
     html = (ROOT / "browse" / "index.html").read_text()
     assert "const TABS = ['overview'," in html
     assert "SMART database" in html and "$('#dbver').textContent" not in html
+
+
+def test_a_model_only_dataset_offers_the_data_model_tab_alone_and_asks_for_two_files():
+    # the page's script is run by tests/js/browser-model-only.test.js; these pin the wiring it relies on
+    html = (ROOT / "browse" / "index.html").read_text()
+    assert "const offeredTabs = () => D.meta && D.meta.model_only ? ['datamodel'] : TABS;" in html
+    assert "if (D.meta.model_only) {" in html and "D.dm = await getJSON('datamodel');" in html
+    assert "views: offeredTabs()" in html
+    assert "if (!offeredTabs().includes(tab)) return {};" in html
+    assert "TABS.includes(" not in html.replace("offeredTabs().includes(", "")
+    start = html.index("if (D.meta.model_only) {")
+    model_branch = html[start:html.index("} else {", start)]
+    assert "getJSON('" not in model_branch.replace("getJSON('datamodel')", "")
