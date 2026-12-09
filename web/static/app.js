@@ -677,7 +677,8 @@ async function loadDialog(d, caId, keep) {
   if (keep) { ids.forEach(i => { $('#' + i).value = keep[i]; }); $('#ldLang').value = keep.ldLang; $('#ldCm').value = keep.ldCm; $('#ldSetRow').hidden = !keep.ldCm; $('#ldSet').value = keep.ldSet || ''; if (keep.site) $('#ldSite').value = keep.site;
     // lastDefault is what the server would default to for the restored form, so a category the reader typed is still theirs
     if (keep.ldCm && $('#ldSet').value.trim()) lastDefault = defaultSetCategory($('#ldSet').value.trim()); }
-  scopeChanged(); $('#ldCa').onchange = () => { render(); scopeChanged(); }; $('#ldScope').onchange = scopeChanged;
+  scopeChanged(); $('#ldCa').onchange = () => { render(); scopeChanged(); };
+  if (!model) $('#ldScope').onchange = scopeChanged;   // a model dataset's form has no "what to load"
   $('#ldCm').onchange = modelChanged; $('#ldSet').oninput = setChanged;
   let prevSite = $('#ldSite').value;
   $('#ldSite').onchange = () => {
