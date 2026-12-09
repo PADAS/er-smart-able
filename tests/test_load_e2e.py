@@ -650,3 +650,105 @@ def test_a_data_model_only_load_plans_no_incidents(smart_parquet, tmp_path, monk
     _with_an_incident(smart_parquet)
     load = _plan(smart_parquet, tmp_path, monkeypatch, scope="datamodel")
     assert "incidents" not in load["plan"]
+
+
+# ---- a model dataset (data model files alone): the data model, and nothing of patrols
+MODEL_LABEL = "Alpha mobile model"
+
+
+def _model_export(smart_parquet, tmp_path) -> Path:
+    """A model dataset's export folder for ALPHA, written from the synthetic export's XML files as an upload
+    of them would be: the model files and datamodel.json, no bundle."""
+    import zipfile
+    from export.model_files import read_upload, write_dataset
+
+    xml = {f.name: f.read_bytes() for f in _export(smart_parquet).glob("*.xml")}
+    z = tmp_path / "model-upload.zip"
+    with zipfile.ZipFile(z, "w") as f:
+        for name, data in xml.items():
+            f.writestr(name, data)
+    index = tmp_path / "index.html"
+    index.write_text("<html></html>")
+    write_dataset(read_upload(z), "ALPHA", tmp_path / "model-dataset", index)
+    d = tmp_path / "model-dataset" / "export" / "ALPHA"
+    assert not (d / "bundle").exists()
+    return d
+
+
+def _model_only(load_job, export_dir, site, tmp_path, **options):
+    """The migration a model-only load builds, with the options create_load stores by default."""
+    from export.model_files import cm_uuid
+
+    F = sys.modules["findings"]
+    opts = {"language": "en", "configurable_model": cm_uuid(MODEL_LABEL), "event_type_set": MODEL_LABEL, "roster_group": None,
+            "event_category": F.set_category(MODEL_LABEL), "existing_event_types": "keep", "scope": "datamodel",
+            "since": None, "until": None, "model_only": True, **options}
+    if opts["event_type_set"] is None:   # as a load made before set names: the set is named by datamodel.json
+        del opts["event_type_set"]
+    return load_job.ErSmartSyncMigration(er_client=site, bundle_dir=None, export_dir=export_dir, load_dir=tmp_path / "ld-model",
+                                         host="fake.pamdas.org", token="tok", dry_run=False,
+                                         ca_identifier=opts["event_category"], options=opts)
+
+
+def test_a_model_only_load_writes_event_types_and_nothing_else(smart_parquet, tmp_path, load_job):
+    from tests.fake_site import FakeSite
+
+    F = sys.modules["findings"]
+    site = FakeSite()
+    m = _model_only(load_job, _model_export(smart_parquet, tmp_path), site, tmp_path, event_type_set=None)
+    assert m.bundle is None and m.ledger is None and m.ns is None
+    assert m.set_name == MODEL_LABEL   # read from the model dataset's datamodel.json, as a backup's load reads it
+    assert m.resolve_set() == {"name": MODEL_LABEL, "prefix": F.set_prefix(MODEL_LABEL), "old": False}
+    stats = m.push_datamodel()
+    types = site.event_types()
+    assert types and stats["event_types_created"] == len(types)
+    assert all(v.startswith(F.set_prefix(MODEL_LABEL) + "_") for v in types)
+    assert {v for _, v in _active(site)} >= {"elephant"}   # the model's dropdown choices
+    assert site.categories() == {stats["event_category"]}   # one event category
+    # event categories, event types and their choices, and nothing else: no patrol type, patrol field,
+    # subject or subject group
+    assert {name for name, _ in site.writes} <= {"post_event_category", "post_event_type", "patch_event_type", "_post", "_patch"}
+    assert all(path == "choices" or path.startswith("choices/") for name, path in site.writes if name in ("_post", "_patch")), site.writes
+
+
+def test_a_full_load_after_a_model_only_load_creates_none_again(smart_parquet, tmp_path, load_job):
+    """The same model, uploaded as model files and later exported from a backup, lands on one set of event
+    types: the two carry different configurable model uuids (cm_uuid(label) and SMART's own), and both
+    name the set by the model's label."""
+    from export.model_files import cm_uuid
+    from tests.fake_site import FakeSite
+
+    F = sys.modules["findings"]
+    site = FakeSite()
+    first = _model_only(load_job, _model_export(smart_parquet, tmp_path), site, tmp_path)
+    first.push_datamodel()
+    first_types, first_active, first_categories = site.event_types(), _active(site), site.categories()
+    first_active_types = {v for v, t in first_types.items() if t["is_active"]}
+    first_lists = {f: site.choices(f) for f in site.choice_fields()}
+    assert first_active_types
+
+    backup = _migration(load_job, smart_parquet.parent / "export" / "ALPHA", site, tmp_path, category=F.set_category(MODEL_LABEL))
+    assert backup.cm_uuid == CM != cm_uuid(MODEL_LABEL)
+    assert backup.resolve_set() == first.resolve_set()
+    stats = backup.push_datamodel()
+
+    types = site.event_types()
+    created = set(types) - set(first_types)
+    assert stats["event_types_created"] == len(created)
+    # what it creates are the inactive types for retired categories the bundle's observations use, if any
+    assert all(not types[v]["is_active"] for v in created), created
+    assert {v for v, t in types.items() if t["is_active"]} == first_active_types
+    assert {v: types[v] for v in first_types} == first_types   # the model-only load's types, as it left them
+    assert {f: site.choices(f) for f in first_lists} == first_lists and first_active <= _active(site)
+    assert all(v.startswith(F.set_prefix(MODEL_LABEL) + "_") for v in types)   # one set prefix
+    assert site.categories() == first_categories and len(first_categories) == 1
+
+
+def test_the_methods_a_model_only_load_never_calls_raise(smart_parquet, tmp_path, load_job):
+    from tests.fake_site import FakeSite
+
+    m = _model_only(load_job, _model_export(smart_parquet, tmp_path), FakeSite(), tmp_path)
+    for call in (lambda: m.patrol_datamodel(tmp_path), m.preflight, m.patrols, m.rangers, m.counts, m.ledger_done,
+                 m.incidents, m.incidents_done, m.ca_uuid, lambda: m.import_patrols(lambda p: None, None)):
+        with pytest.raises(RuntimeError, match="a model-only load has no patrols"):
+            call()

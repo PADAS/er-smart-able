@@ -35,11 +35,22 @@ class FakeMigration:
         self.raise_in = raise_in
         self.done = set()
         self.phase_skipped = {}   # phase -> the count reported with its last patrol
+        self.built_with = None    # the keyword arguments the job's factory passed, when built through build()
+
+    def build(self, **kw):
+        """What a migration factory does with this fake: remember what it was built with."""
+        self.built_with = kw
+        return self
 
     def _call(self, name):
         self.calls.append(name)
         if self.raise_in == name:
             raise RuntimeError(f"boom in {name}")
+
+    def _needs_bundle(self, name):
+        """As the real one: what a model-only load (built with no bundle) never calls fails loudly."""
+        if self.built_with is not None and self.built_with.get("bundle_dir") is None:
+            raise RuntimeError(f"a model-only load has no patrols: {name} was called")
 
     def resolve_set(self):
         return {"name": None, "prefix": "smart-ca-import", "old": False}
@@ -48,24 +59,30 @@ class FakeMigration:
         self._call("push_datamodel"); return {"event_types_created": 2, "event_types_unchanged": 0, "event_category": "smart_x"}
 
     def patrol_datamodel(self, out_dir):
+        self._needs_bundle("patrol_datamodel")
         self._call("patrol_datamodel")
         (Path(out_dir) / "checklist.md").write_text("# checklist")
         return self.checklist, {"schema_written": True, "subjects_grouped": 1}, [{"kind": "patrol_type", "action": "created", "value": "patrol_foot"}]
 
     def rangers(self):
+        self._needs_bundle("rangers")
         return [{"name": "Ana Cruz", "smart_employee_id": "E1", "smart_member_id": "m1", "active": True, "patrols": 3, "patrols_total": 3, "deleted": False, "subject_id": "s1"},
                 {"name": "Ben Reyes", "smart_employee_id": "E2", "smart_member_id": "m2", "active": False, "patrols": 1, "patrols_total": 4, "deleted": False, "subject_id": None}]
 
     def preflight(self):
+        self._needs_bundle("preflight")
         self._call("preflight"); return self.preflight_report
 
     def patrols(self):
+        self._needs_bundle("patrols")
         return PATROLS
 
     def counts(self):
+        self._needs_bundle("counts")
         return {"observations": 9, "track_points": 300}
 
     def ledger_done(self):
+        self._needs_bundle("ledger_done")
         return set(self.done)
 
     # independent incidents: none, unless a test gives it some (self.incident_rows)
@@ -73,17 +90,21 @@ class FakeMigration:
     incident_failed: dict = {}
 
     def incidents(self):
+        self._needs_bundle("incidents")
         return list(self.incident_rows)
 
     def incidents_done(self):
+        self._needs_bundle("incidents_done")
         return set()
 
     def ca_uuid(self):
+        self._needs_bundle("ca_uuid")
         return "c4f7afbf-e5a1-46f3-ac36-f65d52117fc8"
 
     def import_patrols(self, progress, stop):
         """Both phases, as er-smart-sync reports them: a done == 0 call at each
         phase start, then one per patrol; the clock advances per patrol."""
+        self._needs_bundle("import_patrols")
         self._call("import_patrols")
         imported = []
         for phase in ("events", "tracks"):
@@ -141,7 +162,7 @@ def _run(env, mode, migration, status, clock=None, env_vars=None, check_token=la
     store, load_job, ds, site, tmp = env
     id = _load(store, ds, site, status, **load_extra)
     seen = {}
-    factory = lambda **kw: seen.update(kw) or migration
+    factory = lambda **kw: seen.update(kw) or (migration.build(**kw) if isinstance(migration, FakeMigration) else migration)
     runner = load_job.Runner(store, id, mode, work=tmp / "work", migration_factory=factory, check_token=check_token,
                              clock=clock or Clock(), env={"LOAD_SOFT_DEADLINE_SECONDS": "100", "LOAD_MAX_CONTINUATIONS": "2", **(env_vars or {})})
     rc = runner.run()
@@ -872,3 +893,73 @@ def test_a_file_the_bundle_does_not_hold_is_fetched_from_where_the_extraction_st
     assert asked["name"] == "ct_photo_0.png" and asked["bytes"] == b"the photo", "named as SMART names it: EarthRanger takes the name from the file"
     assert asked["none"] == [None] * 5
     assert not (tmp / "work").exists() or not any(p.is_file() for p in (tmp / "work").rglob("ct_photo_0.png")), "the work folder goes with the run"
+
+
+# ---- a load of a model dataset: the data model stage alone, on a migration built without a bundle
+MODEL_ONLY = {"language": "en", "configurable_model": "abc", "event_type_set": "Mobile", "roster_group": None,
+              "event_category": "smart-mobile", "existing_event_types": "keep", "scope": "datamodel", "since": None,
+              "until": None, "model_only": True}
+
+
+def test_the_stages_of_a_load(env):
+    lj = env[1]
+    assert lj.stages_of(MODEL_ONLY) == ("datamodel",)
+    assert lj.stages_of({**MODEL_ONLY, "model_only": False}) == lj.STAGES
+    assert lj.stages_of({"scope": "datamodel"}) == lj.STAGES   # a backup's data model load still sets up patrolling
+
+
+def test_a_model_only_plan_stops_after_the_data_model(env):
+    m = FakeMigration(checklist=[TEAM])
+    m.dry_calls.append(("post_event_type", (), {"event_type": {"value": "smart-ca-import_x_animals", "display": "Animals"}}))
+    rc, load, _ = _run(env, "plan", m, "planning", options=MODEL_ONLY)
+    assert rc == 0 and load["status"] == "planned", load.get("error")
+    assert load["stage"] == "datamodel" and list(load["stages"]) == ["datamodel"]
+    assert load["stages"]["datamodel"]["status"] == "done"
+    assert m.calls == ["push_datamodel"]
+    plan = load["plan"]
+    assert [e["value"] for e in plan["event_types"]["create"]] == ["smart-ca-import_x_animals"]
+    assert "patrols" not in plan and plan["patrol_types"]["create"] == [] and plan["subjects"]["create"] == []
+    assert plan["event_type_set"]["category"] == "smart_x"
+    assert load["findings"] == []   # the checklist is patrol setup's, which never ran
+    store = env[0]
+    assert store.get_load_file(load["dataset_id"], load["id"], "plan.json") is not None
+    assert store.get_load_file(load["dataset_id"], load["id"], "checklist.json") is None
+
+
+def test_a_model_only_run_is_done_after_the_data_model(env):
+    m = FakeMigration(checklist=[TEAM])
+    rc, load, _ = _run(env, "run", m, "queued", options=MODEL_ONLY)
+    assert rc == 0 and load["status"] == "done", load.get("error")
+    assert load["stage"] == "datamodel" and list(load["stages"]) == ["datamodel"]
+    assert m.calls == ["push_datamodel"]   # no patrol setup, no preflight, no import
+    assert load["progress"] is None and load["findings"] == []
+    assert load["log_tail"].splitlines()[0].startswith("run: Albay (050500) -> x.pamdas.org")
+
+
+def test_a_model_only_run_needs_attention_on_a_blocking_finding(env):
+    store, load_job, ds, site, tmp = env
+    id = _load(store, ds, site, "queued", options=MODEL_ONLY)
+    m = FakeMigration()
+    runner = load_job.Runner(store, id, "run", work=tmp / "work", migration_factory=m.build,
+                             check_token=lambda h, t: "ops", clock=Clock(), env={})
+    blocking = load_job.F.finding("datamodel", "some_block", "blocking", "Something on the site blocks")
+    runner.findings = [blocking]   # what the data model stage found, whichever finding it is
+    assert runner.run() == 0
+    load = store.get_load(id)
+    assert load["status"] == "needs_attention" and load["stage"] == "datamodel"
+    assert [f["code"] for f in load["findings"]] == ["some_block"] and m.calls == ["push_datamodel"]
+
+
+def test_the_factory_gets_no_bundle_for_a_model_only_load(env):
+    store, _, ds, _, _ = env
+    m = FakeMigration()
+    rc, load, seen = _run(env, "plan", m, "planning", options=MODEL_ONLY)
+    assert "bundle_dir" in seen and seen["bundle_dir"] is None
+    assert seen["export_dir"] == store._p(ds) / "export" / "ALPHA"   # the export folder, fetched as before
+    assert m.built_with == seen
+
+
+def test_a_backup_load_still_gets_its_bundle(env):
+    rc, load, seen = _run(env, "plan", FakeMigration(), "planning")
+    assert seen["bundle_dir"] == seen["export_dir"] / "bundle"
+    assert load["status"] == "planned" and list(load["stages"]) == list(env[1].STAGES)

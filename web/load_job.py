@@ -39,6 +39,13 @@ QUIET_LOGGERS = ("httpx", "httpcore", "urllib3")
 ca_identifier = F.ca_identifier   # the default event category of a load; findings.py holds it for the service too
 
 
+def stages_of(options: dict) -> tuple:
+    """The stages a load runs: a load of a model dataset (data model files alone, no patrols) runs the
+    data model stage and nothing else; every other load runs them all (a backup's data model load stops
+    after patrol setup, as before)."""
+    return ("datamodel",) if options.get("model_only") is True else STAGES
+
+
 class _RunLogHandler(logging.Handler):
     """Sends library log records (er-smart-sync's logging calls) to the run's
     log: log.txt and the tail on the load doc."""
@@ -208,10 +215,13 @@ class Runner:
                 self._finish("needs_attention", stage=stage, findings=[F.token_rejected(str(e))])
                 return 0
             self._log(f"token works as {who}")
-            export_dir = self.store.fetch_export(self.dataset_id, load["ca_id"], self.work / "export")
+            export_dir = Path(self.store.fetch_export(self.dataset_id, load["ca_id"], self.work / "export"))
             dry = self.mode == "plan"
+            model_only = stages_of(load["options"]) == ("datamodel",)
             bound_http_timeouts(self.network_timeout)
-            m = self.migration_factory(workers=self.workers, bundle_dir=Path(export_dir) / "bundle", load_dir=self.load_dir, host=site["url"],
+            # a model dataset's export holds the model files alone: no bundle, so nothing of patrols is read
+            m = self.migration_factory(workers=self.workers, export_dir=export_dir, bundle_dir=None if model_only else export_dir / "bundle",
+                                       load_dir=self.load_dir, host=site["url"],
                                        token=token, options=load["options"], dry_run=dry, attachment_fetcher=self._fetch_attachment,
                                        ca_identifier=load["options"].get("event_category") or ca_identifier(entry.get("ca_id")))
             del token
@@ -233,6 +243,20 @@ class Runner:
                     if f:
                         findings.append(f)
             self._end(stage, dm_stats)
+
+            if model_only:
+                # event types, their choices and the event category: everything such a load writes
+                if dry:
+                    plan = F.build_plan(datamodel_stats=dm_stats, dry_calls=m.dry_calls, pd_changes=[], pd_stats={},
+                                        roster_group=None, patrols=None, ledger_done=set(), counts={},
+                                        differences=getattr(m, "differences", []), existing=getattr(m, "existing", "update"))
+                    plan["event_type_set"] = event_set
+                    (self.load_dir / "plan.json").write_text(json.dumps(plan, indent=1))
+                    (self.load_dir / "findings.json").write_text(json.dumps(findings, indent=1))
+                    self._finish("planned", stage=stage, findings=findings, plan=plan)
+                    return 0
+                self._finish("needs_attention" if F.has_blocking(findings) else "done", stage=stage, findings=findings)
+                return 0
 
             stage = "patrol_datamodel"
             self._begin(stage)
@@ -457,24 +481,33 @@ class Runner:
 
 
 class ErSmartSyncMigration:
-    """er-smart-sync, called as a library, for one bundle against one site."""
+    """er-smart-sync, called as a library, for one export against one site.
 
-    def __init__(self, *, bundle_dir, load_dir, host, token, options, dry_run, ca_identifier, er_client=None, workers=1,
-                 attachment_fetcher=None):
-        from er_smart_sync.bundle import load_bundle
+    With a bundle (a backup dataset's export) it does everything a load does. Without one (bundle_dir=None:
+    a model dataset's export, which holds the model files alone) it resolves the set and pushes the data
+    model, and every method about patrols, preflight or the import raises."""
+
+    def __init__(self, *, load_dir, host, token, options, dry_run, ca_identifier, bundle_dir=None, export_dir=None,
+                 er_client=None, workers=1, attachment_fetcher=None):
         from er_smart_sync.defaults import DryRunERClient
         from er_smart_sync.er_patrol_api import ERPatrolAPI
-        from er_smart_sync.import_ledger import ImportLedger
-        from er_smart_sync.patrol_ids import namespace
         from erclient import ERClient
 
-        self.bundle_dir, self.load_dir, self.options = Path(bundle_dir), Path(load_dir), options
+        if bundle_dir is None and export_dir is None:
+            raise ValueError("a migration needs the export folder, or the bundle inside it")
+        self.bundle_dir = Path(bundle_dir) if bundle_dir is not None else None
+        # the model's XML and datamodel.json: beside the bundle, or all a model dataset's export holds
+        self.export_dir = Path(export_dir) if export_dir is not None else self.bundle_dir.parent
+        self.load_dir, self.options = Path(load_dir), options
         self.endpoint = f"https://{host}/api/v1.0"
         self.ca_identifier = ca_identifier
         self.language = options.get("language")
         self.cm_uuid = options.get("configurable_model")
-        self.bundle = load_bundle(self.bundle_dir, language=self.language)
-        self.bundle.attachment_fetcher = attachment_fetcher   # for the files a bundle lists and does not hold
+        self.bundle = None
+        if self.bundle_dir is not None:
+            from er_smart_sync.bundle import load_bundle
+            self.bundle = load_bundle(self.bundle_dir, language=self.language)
+            self.bundle.attachment_fetcher = attachment_fetcher   # for the files a bundle lists and does not hold
         client = er_client or ERClient(service_root=self.endpoint, username="", password="", token=token,
                                        client_id="das_web_client")
         self.workers = max(1, int(workers))
@@ -485,9 +518,13 @@ class ErSmartSyncMigration:
         self.client = DryRunERClient(client) if dry_run else client
         self.dry_calls = self.client.calls if dry_run else []
         self.api = ERPatrolAPI(self.client)
-        self.ledger = ImportLedger(self.load_dir / "import-ledger.json",
-                                   f"{host}|{self.bundle.ca_uuid}", read_only=dry_run)
-        self.ns = namespace(self.endpoint, self.bundle.ca_uuid, None)
+        self.ledger = self.ns = None   # a model-only load imports nothing: no ledger, no patrol ids
+        if self.bundle is not None:
+            from er_smart_sync.import_ledger import ImportLedger
+            from er_smart_sync.patrol_ids import namespace
+            self.ledger = ImportLedger(self.load_dir / "import-ledger.json",
+                                       f"{host}|{self.bundle.ca_uuid}", read_only=dry_run)
+            self.ns = namespace(self.endpoint, self.bundle.ca_uuid, None)
         self.set_name = (options.get("event_type_set") or (self._model_label() or "").strip() or self.cm_uuid) if self.cm_uuid else None
         self._set = None
         # event types and options the site already has: "keep" leaves them as they are; a load made before
@@ -495,11 +532,16 @@ class ErSmartSyncMigration:
         self.existing = options.get("existing_event_types") or "update"
         self.differences: list = []   # the site's event types that differ from this load's model, after push_datamodel
 
+    def _needs_bundle(self):
+        """What a model-only load never calls fails loudly rather than finding nothing to do."""
+        if self.bundle is None:
+            raise RuntimeError("a model-only load has no patrols")
+
     def _model_label(self):
         """The chosen configurable model's name, as the export's datamodel.json has it: the set name of a
         load made before set names existed."""
         try:
-            models = json.loads((self.bundle_dir.parent / "datamodel.json").read_text(encoding="utf-8")).get("configurable_models") or []
+            models = json.loads((self.export_dir / "datamodel.json").read_text(encoding="utf-8")).get("configurable_models") or []
         except (OSError, ValueError):
             return None
         return next((m.get("label") for m in models if m.get("uuid") == self.cm_uuid), None)
@@ -526,23 +568,25 @@ class ErSmartSyncMigration:
         return self.resolve_set()["prefix"]
 
     def _cm_file(self):
-        """The configurable model's XML beside the bundle (named as smart-able's
-        export writes it). A configured model without its file is an error:
+        """The configurable model's XML in the export folder (named as smart-able's
+        export writes it, beside the bundle when there is one). A configured model without its file is an error:
         push_datamodel_files needs both."""
         if not self.cm_uuid:
             return None
         safe = re.sub(r"[^A-Za-z0-9._-]", "_", self.cm_uuid)
-        f = self.bundle_dir.parent / f"configurable_model_{safe}.xml"
+        f = self.export_dir / f"configurable_model_{safe}.xml"
         if not f.is_file():
             raise RuntimeError(f"the export has no {f.name} for the chosen configurable model; re-extract the dataset")
         return str(f)
 
     def push_datamodel(self) -> dict:
         from er_smart_sync.datamodel_push import push_datamodel_files
-        stats = push_datamodel_files(self.client, endpoint=self.endpoint, datamodel_file=str(self.bundle_dir.parent / "datamodel.xml"),
+        stats = push_datamodel_files(self.client, endpoint=self.endpoint, datamodel_file=str(self.export_dir / "datamodel.xml"),
                                      ca_identifier=self.ca_identifier, cm_file=self._cm_file(),
                                      cm_uuid=self._set_key if self.resolve_set() and self.cm_uuid else None,   # the set's key, not the model's own uuid
-                                     language=self.language or "en", bundle_dir=str(self.bundle_dir), additive=True,
+                                     language=self.language or "en", additive=True,
+                                     # the bundle adds inactive event types for retired categories its observations use
+                                     bundle_dir=str(self.bundle_dir) if self.bundle_dir is not None else None,
                                      # create-only: what the site has is not written, only what it lacks is created
                                      mode="create-only" if self.existing == "keep" else "both")
         # the differences are the plan's to show: taken out, so the stage's stored stats and the log stay counters
@@ -550,6 +594,7 @@ class ErSmartSyncMigration:
         return stats
 
     def patrol_datamodel(self, out_dir):
+        self._needs_bundle()
         from er_smart_sync.patrol_datamodel import render_checklist, run_patrol_datamodel, write_run_record
         result = run_patrol_datamodel(self.api, self.client, self.bundle, roster_group=self.options.get("roster_group"),
                                       schema_backup_dir=Path(out_dir))
@@ -569,6 +614,7 @@ class ErSmartSyncMigration:
         still employed), named exactly as it names them, with how many patrols
         each appears on: for whoever creates their EarthRanger accounts and
         links each to its subject. Most-patrolled first."""
+        self._needs_bundle()
         def patrols_per_member(patrols) -> dict:
             out: dict = {}
             for p in patrols:
@@ -598,6 +644,7 @@ class ErSmartSyncMigration:
         return self._plans
 
     def preflight(self) -> dict:
+        self._needs_bundle()
         from er_smart_sync.preflight import ALL_CHECKS, check_observers, render_json, run_preflight
         # a plan's site has none of the subjects setup will create, so its observers check runs apart, after setup
         checks = [c for c in ALL_CHECKS if c is not check_observers] if self.dry else None
@@ -660,12 +707,15 @@ class ErSmartSyncMigration:
         return self._incident_selection
 
     def incidents(self) -> list:
+        self._needs_bundle()
         return [{"uuid": w["uuid"], "id": w.get("id")} for w in self._selected_incidents()]
 
     def ca_uuid(self) -> str:
+        self._needs_bundle()
         return self.bundle.ca_uuid
 
     def incidents_done(self) -> set:
+        self._needs_bundle()
         done = self.ledger.incidents_done()
         return {w["uuid"] for w in self._selected_incidents() if w["uuid"] in done}
 
@@ -681,9 +731,11 @@ class ErSmartSyncMigration:
         return replace(self.bundle, patrols=self._selected(), incidents=self._selected_incidents())
 
     def patrols(self) -> list:
+        self._needs_bundle()
         return [{"uuid": p["uuid"], "id": p.get("id"), "start_date": p.get("start_date")} for p in self._selected()]
 
     def counts(self) -> dict:
+        self._needs_bundle()
         w = self._window()
         if not (w["since"] or w["until"]):
             return dict(self.bundle.manifest.counts)
@@ -696,11 +748,13 @@ class ErSmartSyncMigration:
                 "incident_observations": sum(len(g.get("observations") or []) for w in inc for g in w.get("observation_groups") or [])}
 
     def ledger_done(self) -> set:
+        self._needs_bundle()
         from er_smart_sync.import_ledger import STAGES   # the library's own list, so a stage it adds (0.15.0: locations) counts here too
         done = set(STAGES)
         return {p["uuid"] for p in self._selected() if done <= self.ledger.stages(p["uuid"])}
 
     def import_patrols(self, progress, stop) -> dict:
+        self._needs_bundle()
         from importlib.metadata import version as pkg_version
         from er_smart_sync import patrol_import
         workers = 1 if self.dry else self.workers   # a plan's writes read in order
