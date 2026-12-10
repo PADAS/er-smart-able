@@ -179,7 +179,7 @@ Secrets:
 Deployment is release-driven: pushing a tag of the form `vX.Y.Z` runs
 `.github/workflows/deploy.yml`, which builds both images, pushes them to
 Artifact Registry, deploys the job with 32 GiB of memory (and the 8 CPUs Cloud Run
-requires above 16 GiB) and a 2-hour
+requires for 32 GiB) and a 2-hour
 timeout, then deploys the service. The tag becomes the version shown in
 the app's header.
 
