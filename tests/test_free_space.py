@@ -121,3 +121,19 @@ def test_the_hosted_job_asks_the_extraction_to_free_space_and_caps_the_engine(tm
     monkeypatch.setattr(job.signal, "signal", lambda *a: None)
     assert job.main("d1") == 0
     assert seen["SMART_ABLE_FREE_SPACE"] == "1" and seen["SMART_ABLE_DUCKDB_MEMORY"] == "4GB"
+
+
+def test_check_reports_a_missing_duckdb_though_the_script_wraps_it(tmp_path):
+    """./smart-able defines a function named duckdb, which `command -v` finds also when there is no
+    program of that name."""
+    bin_ = tmp_path / "bin"
+    bin_.mkdir()
+    for tool in ("bash", "java", "uv", "openssl", "unzip", "od", "awk", "dirname", "ls"):
+        found = shutil.which(tool)
+        if found:
+            (bin_ / tool).symlink_to(found)
+    r = subprocess.run([shutil.which("bash"), str(ROOT / "smart-able"), "check"], capture_output=True, text=True,
+                       env={"PATH": str(bin_), "HOME": str(tmp_path)})
+    found = {line.split()[0]: line.split()[1] for line in r.stdout.splitlines() if len(line.split()) == 2}
+    assert "missing" in found["duckdb"] and "all required tools found" not in r.stdout, r.stdout + r.stderr
+    assert found["openssl"] == str(bin_ / "openssl"), r.stdout

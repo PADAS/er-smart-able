@@ -47,14 +47,15 @@ java_major() {
 check() {   # $1 = "setup" when called from setup (skip warnings setup is about to fix)
   local ok=1 t
   for t in java duckdb uv openssl unzip od; do
-    if command -v "$t" >/dev/null 2>&1; then
-      printf '  %-8s %s\n' "$t" "$(command -v "$t")"
+    # type -P: the program on PATH. command -v would also find the duckdb function above
+    if type -P "$t" >/dev/null 2>&1; then
+      printf '  %-8s %s\n' "$t" "$(type -P "$t")"
     else
       printf '  %-8s \033[31mmissing\033[0m\n' "$t"; ok=0
     fi
   done
   # Derby 10.17 (bundled; reads SMART 7.5 and 8.x databases) needs Java 19+
-  if command -v java >/dev/null 2>&1 && [ "$(java_major)" -lt 19 ]; then
+  if type -P java >/dev/null 2>&1 && [ "$(java_major)" -lt 19 ]; then
     warn "Java $(java_major) found; Java 19 or newer is required (21 recommended)"; ok=0
   fi
   ls "$ROOT"/lib/derby/derby-*.jar >/dev/null 2>&1 || { warn "no Derby jars in lib/derby/"; ok=0; }
