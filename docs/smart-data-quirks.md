@@ -132,6 +132,7 @@ value depends on `dm_attribute.att_type`:
 | NUMERIC | `number_value` |
 | BOOLEAN | `number_value`, 1.0 or 0.0 |
 | TEXT | `string_value` |
+| POLYGON (SMART 8) | `geom`, a MultiPolygon as WKB in hex; `number_value` is its perimeter in km and `number_value_2` its area in km² (the bundle writes a GeoJSON geometry, with `area` and `perimeter`) |
 | DATE | not seen in real data yet; the bundle reads `string_value`, then `number_value` as epoch milliseconds |
 
 Attribute types in `dm_attribute.att_type` are padded `CHAR` values in a
