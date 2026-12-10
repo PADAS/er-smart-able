@@ -232,3 +232,18 @@ test('the model load dialog survives the add-a-site detour: what was chosen is k
   assert.deepEqual(post.body.options, { language: 'fr', configurable_model: 'u1', event_type_set: 'Patrol', event_category: 'smart-patrol', existing_event_types: 'update' });
   assert.equal(calls.filter(c => c.method === 'POST').length, 0, 'nothing was sent before the detour');
 });
+
+test('the upload dialog is titled by what is being uploaded, and the code\'s hint says what the code is', () => {
+  const { ctx, dom } = boot();
+  ctx.uploadDialog();
+  assert.equal(dom.querySelector('#modalTitle').textContent, 'Upload a backup or export');
+  dom.checked = 'model';
+  dom.querySelectorAll('input[name="dsKind"]')[1].onchange();
+  assert.equal(dom.querySelector('#modalTitle').textContent, 'Upload data model files');
+  dom.checked = 'backup';
+  dom.querySelectorAll('input[name="dsKind"]')[0].onchange();
+  assert.equal(dom.querySelector('#modalTitle').textContent, 'Upload a backup or export');
+  // where the code is found, what to do without it, and what it is used for
+  const hint = ctx.t('upload.caIdHint');
+  assert.match(hint, /between SMART_ and the date/); assert.match(hint, /any short code/); assert.match(hint, /event category/);
+});
