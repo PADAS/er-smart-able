@@ -7,6 +7,7 @@ turns into a crash.
 """
 from __future__ import annotations
 
+import os
 import re
 from dataclasses import dataclass
 from pathlib import Path
@@ -65,6 +66,9 @@ class SmartDb:
     def __init__(self, parquet_dir: Path):
         self.dir = Path(parquet_dir)
         self.con = duckdb.connect()
+        limit = os.environ.get("SMART_ABLE_DUCKDB_MEMORY")   # as ./smart-able gives its own DuckDB
+        if limit:
+            self.con.execute(f"SET memory_limit = '{limit}'")
         self._cache: dict = {}   # (what, ca_uuid) -> result; the Parquet never changes under one SmartDb
 
     def has(self, table: str) -> bool:

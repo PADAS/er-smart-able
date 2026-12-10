@@ -195,11 +195,21 @@ to Cloud Run → Run workflow), which deploys the chosen branch with its
 short commit id as the version. Merging to `main` on its own does not
 deploy.
 
-The job's memory is for its in-memory `/tmp`: a 3 GB SMART install zip
-needs the zip, its unzipped copy, the database copy, CSV, Parquet, and the
-decrypted photos at once, about 10 GB. A Conservation Area export needs far
-less. Raise `--memory` in the workflow if a job dies with an out-of-memory
-error; lower it to save cost if only exports are uploaded.
+The job's memory is for its in-memory `/tmp` and for the export of the
+migration bundle, which holds every track of a conservation area in memory
+at once. The job frees `/tmp` as it goes (`SMART_ABLE_FREE_SPACE=1`, which
+it sets for `./smart-able`): the export's tables and the CSV are deleted
+once they are Parquet, each attachment is deleted from the upload's copy
+once it is decrypted, and the bundle's attachments are links to the
+decrypted files, not second copies. DuckDB keeps to 4 GB
+(`SMART_ABLE_DUCKDB_MEMORY`); it cannot be given less than about 2 GB,
+because reading a table's CSV takes one block of 1.4 GiB.
+
+Measured on a 3.8 GB Conservation Area export with 10,000 patrol
+attachments and 11,000 tracks: 4.3 GB of files at the most, where it was
+about 10 GB before, and 6.6 GB of memory in the export while it builds the
+tracks. Raise `--memory` in the workflow if a job dies with an
+out-of-memory error.
 
 The load job (`smart-able-load`) is deployed from the same image with a
 command override, 8 GiB of memory, 2 CPUs (Cloud Run requires two above

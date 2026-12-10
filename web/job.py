@@ -407,7 +407,11 @@ def main(dataset_id: str) -> int:
             return 1
         src = fetch_source(store, dataset_id, doc, work / "in")
         # incident attachments are not unpacked here (store_incident_files): the export is told not to look for them
-        env = {**os.environ, "SMART_ABLE_WORK": str(work / "out"), "SMART_ABLE_INCIDENT_FILES": "apart"}
+        # this job's disk is its memory, and src is its own copy of the upload: the run deletes what it has
+        # finished reading (the tables once they are Parquet, each attachment once it is decrypted), and
+        # DuckDB keeps to a set amount, where unset it takes up to 80% of the machine's
+        env = {**os.environ, "SMART_ABLE_WORK": str(work / "out"), "SMART_ABLE_INCIDENT_FILES": "apart",
+               "SMART_ABLE_FREE_SPACE": "1", "SMART_ABLE_DUCKDB_MEMORY": os.environ.get("SMART_ABLE_DUCKDB_MEMORY") or "4GB"}
         print(f"extracting {src} -> {work / 'out'}", flush=True)
         proc = subprocess.Popen([str(ROOT / "smart-able"), "all", str(src)], cwd=str(ROOT), env=env,
                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,

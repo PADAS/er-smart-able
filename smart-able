@@ -12,6 +12,11 @@
 #   ./smart-able all <backup>          extract + browse + export
 #   ./smart-able clean                 delete the work directory
 #
+# SMART_ABLE_FREE_SPACE=1 deletes what a run has finished reading, as it goes: the CSV, the copy of
+# the database, and from the source itself an export's tables and each attachment once it is
+# decrypted. Set it only when <backup> is a copy that may be used up (the hosted job's is).
+# SMART_ABLE_DUCKDB_MEMORY (for example 4GB) is the most memory DuckDB takes.
+#
 # <backup> can be a SMART Desktop install folder, its data/ folder, a smartdb/
 # database folder, a SMART system backup .zip, or a Conservation Area export
 # (.zip or unzipped; SMART's File > Export Conservation Area). Outputs go to
@@ -27,6 +32,12 @@ WORK=${SMART_ABLE_WORK:-$ROOT/work}
 say()  { printf '\033[1m==> %s\033[0m\n' "$*"; }
 warn() { printf '\033[33mwarning:\033[0m %s\n' "$*" >&2; }
 die()  { printf '\033[31merror:\033[0m %s\n' "$*" >&2; exit 1; }
+
+# SMART_ABLE_DUCKDB_MEMORY (for example 4GB) is the most memory DuckDB takes; past it, it works from
+# its temporary files. Unset, DuckDB takes up to 80% of the machine's. The scripts this one runs call
+# the same function, and export/smartdb.py reads the same variable.
+duckdb() { command duckdb ${SMART_ABLE_DUCKDB_MEMORY:+-cmd "SET memory_limit='$SMART_ABLE_DUCKDB_MEMORY'"} "$@"; }
+export -f duckdb
 
 # ---------------------------------------------------------------- checks
 java_major() {
@@ -158,6 +169,14 @@ extract() {
 
   say "Checking the schema against the known one"
   bash "$ROOT/extract/check_schema.sh" "$WORK/csv" "$input" "${ver:-}"
+
+  if [ "${SMART_ABLE_FREE_SPACE:-}" = 1 ]; then
+    # Nothing after this reads the CSV, the copy of the database, or an export's tables: the Parquet
+    # has them. An export's tables are the source's own files, so this is only for a source that is a
+    # copy. A backup's database folder is left: it is the copy in $WORK that is deleted.
+    rm -rf "$WORK/csv" "$WORK/smartdb"
+    [ "$input" != export ] || rm -rf "$exp/database"
+  fi
 
   if [ -n "$fs" ]; then
     say "Decrypting attachments"
