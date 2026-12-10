@@ -434,3 +434,64 @@ def test_a_bundle_without_incidents_is_as_it_was(smart_parquet, tmp_path):
     (out).mkdir(); (out / "incidents.json").write_text("{}")   # left by an earlier export of other data
     m = write_bundle(db, db.cas()[0], out, "Asia/Manila", "configured", None, {"kind": "backup", "file": "x.zip"})
     assert m["bundle_schema_version"] == 2 and not (out / "incidents.json").exists() and validate_bundle_dir(out) == []
+
+
+ATT_PLOT = "c" * 31 + "9"
+PLOT = [(123.70, 13.05), (123.71, 13.05), (123.71, 13.06), (123.70, 13.05)]
+
+
+def _with_a_polygon_attribute(parquet, geom):
+    """SMART 8 has an attribute type POLYGON: the area drawn is in wp_observation_attributes.geom (a MultiPolygon),
+    its perimeter in km in number_value and its area in km² in number_value_2."""
+    import duckdb
+    import struct
+    con = duckdb.connect()
+    q = lambda name: "'" + str(parquet / f"{name}.parquet") + "'"
+
+    def rewrite(name, select):
+        con.execute(f"CREATE OR REPLACE TABLE t AS {select}")
+        con.execute(f"COPY t TO {q(name)} (FORMAT parquet)")
+    if geom == "a multipolygon":
+        ring = struct.pack(">I", len(PLOT)).hex() + b"".join(struct.pack(">dd", *p) for p in PLOT).hex()
+        geom = "00" + "00000006" + struct.pack(">I", 1).hex() + "00" + "00000003" + struct.pack(">I", 1).hex() + ring
+    g = "NULL" if geom is None else f"'{geom}'"
+    rewrite("dm_attribute", f"SELECT * FROM {q('dm_attribute')} UNION ALL SELECT '{ATT_PLOT}', '{CA_A}', 'plot', true, 'POLYGON', NULL, NULL, NULL, NULL")
+    rewrite("wp_observation_attributes",
+            f"SELECT *, NULL::VARCHAR AS geom, NULL::DOUBLE AS number_value_2 FROM {q('wp_observation_attributes')} "
+            f"UNION ALL SELECT '{OBS_2}', '{ATT_PLOT}', NULL, NULL, 12.5, 'UNKNOWN', '{'a' * 31 + 'f'}', {g}, 48.0")
+
+
+def _plot(parquet):
+    """The polygon attribute as the bundle has it, and what the export warned about geometry."""
+    warnings: list = []
+    d = build_patrols(SmartDb(parquet), CA_A, MANILA, None, None, warnings)
+    obs = [o for p in d["patrols"] for l in p["legs"] for w in l["waypoints"] for g in w["observation_groups"] for o in g["observations"]]
+    return next(a for o in obs for a in o["attributes"] if a["key"] == "plot"), [w for w in warnings if "geometry" in w]
+
+
+def test_a_polygon_attribute_is_written_as_geojson_with_the_size_smart_gave_it(smart_parquet):
+    _with_a_polygon_attribute(smart_parquet, "a multipolygon")
+    assert _plot(smart_parquet) == ({
+        "key": "plot", "type": "POLYGON", "area": 48.0, "perimeter": 12.5,
+        "value": {"type": "MultiPolygon", "coordinates": [[[list(p) for p in PLOT]]]}}, [])
+
+
+def test_a_polygon_attribute_with_no_geometry_has_no_value(smart_parquet):
+    _with_a_polygon_attribute(smart_parquet, None)
+    plot, warnings = _plot(smart_parquet)
+    assert plot["value"] is None and warnings == []
+
+
+def test_a_polygon_attribute_whose_geometry_cannot_be_read_has_no_value_and_a_warning(smart_parquet):
+    _with_a_polygon_attribute(smart_parquet, "00")
+    plot, warnings = _plot(smart_parquet)
+    assert plot["value"] is None
+    assert len(warnings) == 1 and "'plot'" in warnings[0] and "unreadable geometry" in warnings[0]
+
+
+def test_a_bundle_with_a_polygon_attribute_validates(smart_parquet, tmp_path):
+    from export.bundle import validate_bundle_dir, write_bundle
+    _with_a_polygon_attribute(smart_parquet, "a multipolygon")
+    db = SmartDb(smart_parquet); out = tmp_path / "bundle"
+    write_bundle(db, db.cas()[0], out, "Asia/Manila", "configured", None, {"kind": "backup", "file": "x.zip"})
+    assert validate_bundle_dir(out) == []

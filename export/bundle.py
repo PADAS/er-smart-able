@@ -22,7 +22,7 @@ from . import version
 from .datamodel_json import language_coverage
 from .smartdb import CA, Labels, SmartDb, hyphenate
 from .timezone import localize, plausible_epoch_ms, track_ms_iso
-from .wkb import parse_track_wkb
+from .wkb import parse_polygon_wkb, parse_track_wkb
 
 BUNDLE_SCHEMA_VERSION = 2
 # A bundle with independent incidents says 3: an importer that knows only patrols refuses it, where it
@@ -121,7 +121,7 @@ def build_reference(db: SmartDb, ca_uuid: str) -> dict:
     return ref
 
 
-def typed_value(att_type: str, row: dict, mlist_rows: List[dict], L: Labels) -> dict:
+def typed_value(att_type: str, row: dict, mlist_rows: List[dict], L: Labels, warnings: Optional[List[str]] = None) -> dict:
     """One observation attribute value, typed by dm_attribute.att_type."""
     t = (att_type or "").strip()
     out: dict = {"key": row["keyid"], "type": t}
@@ -146,6 +146,17 @@ def typed_value(att_type: str, row: dict, mlist_rows: List[dict], L: Labels) -> 
             out["value"] = datetime.fromtimestamp(row["number_value"] / 1000.0, tz=_tz.utc).date().isoformat()
         else:
             out["value"] = None
+    elif t == "POLYGON":
+        # SMART 8: the area drawn is in geom, its perimeter (km) in number_value and its area (km²) in
+        # number_value_2; string_value says how it was drawn
+        out["value"] = None
+        out["area"], out["perimeter"] = row.get("number_value_2"), row["number_value"]
+        if row.get("geom"):
+            try:
+                out["value"] = parse_polygon_wkb(row["geom"])
+            except ValueError as e:
+                if warnings is not None:
+                    warnings.append(f"attribute {row['keyid']!r} of observation {row['observation_uuid']} has unreadable geometry ({e}); it is written with no value")
     else:
         out["value"] = row["string_value"]
     return out
@@ -170,8 +181,10 @@ def waypoint_builder(db: SmartDb, ca_uuid: str, zone: ZoneInfo, attachments_root
                      f"WHERE w.ca_uuid = ? ORDER BY o.uuid", [ca_uuid]):
         obs_by_group[r["wp_group_uuid"]].append(r)
     vals: Dict[str, list] = defaultdict(list)
+    vcols = db.cols("wp_observation_attributes")
+    polygon = ", ".join(f"v.{c}" if c in vcols else f"NULL AS {c}" for c in ("geom", "number_value_2"))   # SMART 8
     for r in db.rows(f"SELECT v.uuid, v.observation_uuid, a.keyid, a.att_type, v.list_element_uuid, le.keyid AS list_keyid, v.tree_node_uuid, tn.hkey AS tree_hkey, "
-                     f"v.number_value, v.string_value FROM {db.t('wp_observation_attributes')} v JOIN {db.t('dm_attribute')} a ON a.uuid = v.attribute_uuid "
+                     f"v.number_value, v.string_value, {polygon} FROM {db.t('wp_observation_attributes')} v JOIN {db.t('dm_attribute')} a ON a.uuid = v.attribute_uuid "
                      f"LEFT JOIN {db.t('dm_attribute_list')} le ON le.uuid = v.list_element_uuid LEFT JOIN {db.t('dm_attribute_tree')} tn ON tn.uuid = v.tree_node_uuid "
                      f"JOIN {db.t('wp_observation')} o ON o.uuid = v.observation_uuid JOIN {db.t('wp_observation_group')} g ON g.uuid = o.wp_group_uuid "
                      f"JOIN {db.t('waypoint')} w ON w.uuid = g.wp_uuid WHERE w.ca_uuid = ? ORDER BY a.keyid, v.uuid", [ca_uuid]):
@@ -226,7 +239,7 @@ def waypoint_builder(db: SmartDb, ca_uuid: str, zone: ZoneInfo, attachments_root
             for o in obs_by_group.get(g["uuid"], []):
                 hkey = (cats.get(o["category_uuid"]) or {}).get("hkey") or ""
                 obs.append({"uuid": H(o["uuid"]), "category_key": hkey.rstrip("."), "category_hkey": hkey, "employee_uuid": H(o["employee_uuid"]),
-                            "attributes": [typed_value(v["att_type"], v, mlist.get(v["uuid"], []), L) for v in vals.get(o["uuid"], [])],
+                            "attributes": [typed_value(v["att_type"], v, mlist.get(v["uuid"], []), L, warnings) for v in vals.get(o["uuid"], [])],
                             "attachments": files_of(w, oatts.get(o["uuid"], []), files_dir, missing)})
             ogs.append({"uuid": H(g["uuid"]), "observations": obs})
         loc = [w["x"], w["y"]] if w["x"] is not None and w["y"] is not None else None

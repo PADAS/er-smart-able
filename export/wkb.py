@@ -1,6 +1,7 @@
-"""Parse SMART track geometries: (extended) WKB in hex, LineString or
+"""Parse SMART geometries, (extended) WKB in hex. A track is a LineString or
 MultiLineString, optionally with a Z coordinate (SMART puts the point's
-epoch-millisecond timestamp there).
+epoch-millisecond timestamp there). The value of a POLYGON attribute (SMART 8)
+is a Polygon or MultiPolygon.
 """
 from __future__ import annotations
 
@@ -9,7 +10,7 @@ from typing import List, Optional, Tuple
 
 Point = Tuple[float, float, Optional[float]]
 
-LINESTRING, MULTILINESTRING = 2, 5
+LINESTRING, POLYGON, MULTILINESTRING, MULTIPOLYGON = 2, 3, 5, 6
 Z_FLAG, M_FLAG, SRID_FLAG = 0x80000000, 0x40000000, 0x20000000
 
 
@@ -69,4 +70,32 @@ def parse_track_wkb(hexstr: str) -> List[List[Point]]:
                 raise ValueError(f"MultiLineString part has type {pb}")
             parts.append(_line(r, pz, pbo))
         return parts
+    raise ValueError(f"unsupported WKB geometry type {base}")
+
+
+def _rings(r: _Reader, has_z: bool, bo: str) -> List[List[List[float]]]:
+    (n,) = r.take(bo + "I")
+    return [[[x, y] for x, y, _ in _line(r, has_z, bo)] for _ in range(n)]
+
+
+def parse_polygon_wkb(hexstr: str) -> dict:
+    """A Polygon or MultiPolygon as a GeoJSON geometry: rings of [x, y], any Z left out."""
+    if not hexstr:
+        raise ValueError("no geometry")
+    try:
+        r = _Reader(bytes.fromhex(hexstr))
+        base, has_z, bo = _geometry(r)
+        if base == POLYGON:
+            return {"type": "Polygon", "coordinates": _rings(r, has_z, bo)}
+        if base == MULTIPOLYGON:
+            (n,) = r.take(bo + "I")
+            polygons = []
+            for _ in range(n):
+                pb, pz, pbo = _geometry(r)
+                if pb != POLYGON:
+                    raise ValueError(f"MultiPolygon part has type {pb}")
+                polygons.append(_rings(r, pz, pbo))
+            return {"type": "MultiPolygon", "coordinates": polygons}
+    except struct.error as e:
+        raise ValueError(f"truncated WKB: {e}") from None
     raise ValueError(f"unsupported WKB geometry type {base}")
