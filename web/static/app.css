@@ -124,6 +124,10 @@ pre.log { background: var(--er-ui-background-elevated-component-0); border: 1px 
 .ld-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px 12px; align-items: end; }
 .ld-grid > .wide, .ld-grid > .dialog-foot { grid-column: 1 / -1; }
 .ld-grid select, .ld-grid input { width: 100%; box-sizing: border-box; min-width: 0; }
+.ld-more { margin: 0; min-width: 0; }
+.ld-more-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 6px 12px; align-items: center; margin: 4px 0; }
+.ld-more-row input[type="checkbox"] { width: auto; margin-right: 6px; }
+.plan-model { margin-top: 8px; }
 /* the help drawer opened from a dialog sits above it, and on a wide window the dialog moves aside to stay readable */
 body:has(#modal:not([hidden])) #help { z-index: 55; }
 @media (min-width: 1100px) { body:has(#help:not([hidden])) .modal { padding-right: min(520px, 94vw); } }

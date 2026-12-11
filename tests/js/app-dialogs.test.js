@@ -15,7 +15,8 @@ const FIXED = ['modal', 'modalTitle', 'modalBody', 'modalFoot', 'modalClose', 'l
 
 function makeDom() {
   const els = new Map();
-  const dom = { checked: 'backup', body: () => (els.get('#modalBody') || {}).innerHTML || '' };
+  // the dialog's body, and what the dialog has since rendered into the elements inside it (the other models' rows)
+  const dom = { checked: 'backup', body: () => ((els.get('#modalBody') || {}).innerHTML || '') + [...els].filter(([k]) => k !== '#modalBody' && !FIXED.includes(k.slice(1))).map(([, e]) => e.innerHTML || '').join('') };
   // a select's value: its selected option, else its first; an option's value is its value attribute, else its text
   const optionValue = html => {
     const m = /<option([^>]*\bselected\b[^>]*)>([^<]*)/.exec(html) || /<option([^>]*)>([^<]*)/.exec(html);
@@ -259,4 +260,53 @@ test('the upload dialog is titled by what is being uploaded, and the code\'s hin
   // where the code is found, what to do without it, and what it is used for
   const hint = ctx.t('upload.caIdHint');
   assert.match(hint, /between SMART_ and the date/); assert.match(hint, /any short code/); assert.match(hint, /event category/);
+});
+
+// ---- several configurable models in one load
+const several = { ...md, export: [{ ...md.export[0], configurable_models: [{ uuid: 'u1', label: 'Patrol' }, { uuid: 'u2', label: 'Rangers East' }, { uuid: 'u3', label: 'Research' }] }] };
+test('the dialog offers the area\'s other models once one is chosen, and sends the ticked ones with their set names', async () => {
+  const { ctx, dom, calls } = boot();
+  await ctx.loadDialog(several, 'DEMO');
+  assert.equal(dom.querySelector('#ldMoreRow').hidden, true, 'no model chosen: the whole data model, and no others');
+  dom.querySelector('#ldCm').value = 'u2'; dom.querySelector('#ldCm').onchange();
+  assert.equal(dom.querySelector('#ldMoreRow').hidden, false);
+  const rows = dom.querySelector('#ldMore').innerHTML;
+  assert.match(rows, /Patrol/); assert.match(rows, /Research/); assert.doesNotMatch(rows, /Rangers East/);   // the chosen one is not offered again
+  assert.equal(dom.querySelector('#ldMoreSet1').value, 'Research'); assert.equal(dom.querySelector('#ldMoreSet1').hidden, true);
+  dom.querySelector('#ldMore1').checked = true; dom.querySelector('#ldMore1').onchange();
+  assert.equal(dom.querySelector('#ldMoreSet1').hidden, false);
+  dom.querySelector('#ldMoreSet1').value = ' Science '; dom.querySelector('#ldMoreSet1').oninput();
+  await dom.querySelector('#ldForm').onsubmit(submitEvent());
+  const post = calls.find(c => c.method === 'POST');
+  assert.equal(post.body.options.configurable_model, 'u2');
+  assert.deepEqual(post.body.options.more_models, [{ configurable_model: 'u3', event_type_set: 'Science' }]);
+});
+test('a tick stays with its model when the first model changes, and goes when no model is chosen', async () => {
+  const { ctx, dom, calls } = boot();
+  await ctx.loadDialog(several, 'DEMO');
+  dom.querySelector('#ldCm').value = 'u1'; dom.querySelector('#ldCm').onchange();
+  dom.querySelector('#ldMore1').checked = true; dom.querySelector('#ldMore1').onchange();   // Research
+  dom.querySelector('#ldCm').value = 'u2'; dom.querySelector('#ldCm').onchange();
+  assert.match(dom.querySelector('#ldMore').innerHTML, /id="ldMore1" checked/);   // Patrol, Research: Research still ticked
+  dom.querySelector('#ldCm').value = ''; dom.querySelector('#ldCm').onchange();
+  await dom.querySelector('#ldForm').onsubmit(submitEvent());
+  assert.ok(!('more_models' in calls.find(c => c.method === 'POST').body.options));
+});
+test('the other models survive the add-a-site detour', async () => {
+  const { ctx, dom } = boot();
+  let detour = null, kept = null;
+  ctx.siteDialog = (onCreated, onCancel) => { detour = { onCreated, onCancel }; };
+  await ctx.loadDialog(several, 'DEMO');
+  dom.querySelector('#ldCm').value = 'u1'; dom.querySelector('#ldCm').onchange();
+  dom.querySelector('#ldMore0').checked = true; dom.querySelector('#ldMore0').onchange();
+  dom.querySelector('#ldMoreSet0').value = 'East'; dom.querySelector('#ldMoreSet0').oninput();
+  dom.querySelector('#ldSite').value = '__add__'; dom.querySelector('#ldSite').onchange();
+  ctx.loadDialog = (d, ca, k) => { kept = k; };
+  detour.onCreated({ id: 's2' });
+  assert.deepEqual(JSON.parse(JSON.stringify(kept.ldMore)), [{ uuid: 'u2', set: 'East' }]);
+  const fresh = boot();
+  fresh.ctx.siteDialog = () => {};
+  await fresh.ctx.loadDialog(several, kept.ca, JSON.parse(JSON.stringify(kept)));
+  await fresh.dom.querySelector('#ldForm').onsubmit(submitEvent());
+  assert.deepEqual(fresh.calls.find(c => c.method === 'POST').body.options.more_models, [{ configurable_model: 'u2', event_type_set: 'East' }]);
 });

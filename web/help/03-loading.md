@@ -44,6 +44,7 @@ Conservation areas that use the same data model share its event types on a site,
 
 - **Without a configurable model**, every load into the site writes the same set of event types and dropdown lists.
 - **With a configurable model**, loads with the same **event type set** name share one set. The name is the configurable model's name unless you change it. Give it another name to keep a model's event types apart from another model with the same name. Give two models one name to put them together.
+- **With several configurable models** in one load, choose the first and tick the others under **Other configurable models to load**. Each model gets its own event type set and its own event category, and the plan lists each model's event types under the name of its set. Patrols and incidents are recorded against the first model's event types. Within one load, each model needs a set name of its own.
 
 A load only adds to a set. It creates the event types and dropdown options the site lacks. What it does with the ones the site already has is your choice (see "Changes made on the site" below). It never deactivates an option or an event type, and never moves an event type to another category. So an option or event type removed from SMART stays active on the site until an administrator turns it off there.
 
@@ -79,7 +80,7 @@ A later load into the same site can widen the window or add the patrols and inci
 
 A load of a **Data model only** dataset has one stage, **Event types**. It creates the event types, their dropdown choices and the event category, and nothing else: no patrol types, no universal patrol fields, no rangers, no roster and no patrols. The load dialog does not ask what to load, the roster group or dates.
 
-- Each configurable model is its own load, as it is for a backup. Six models are six loads, each into its own event type set.
+- One load can take several configurable models: choose one, then tick the others under **Other configurable models to load**. Six models can be one load, each into its own event type set.
 - Nothing in your files is changed on the way: the event types are built from them exactly as you uploaded them.
 - A full backup or Conservation Area export of the same area, uploaded later, is a **new dataset**. Its load into the same site finds the same event types, as long as the **event type set** name and the event category are left as they are. With **Leave them as they are** it keeps them and creates only what is missing; its plan lists any that differ. If someone gives either load another set name or category, the plan shows the event types as new: that is the sign to stop and check.
 
