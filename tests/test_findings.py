@@ -206,6 +206,8 @@ def test_every_finding_names_its_message_and_the_values_it_uses(findings):
     ("blocking", "1 categor(ies) match more than one event type (several data model pushes on this site)", "preflight.event_types.ambiguous"),
     ("warning", "2 observed categor(ies) map to an inactive event type (a SMART parent or retired category)", "preflight.event_types.inactive"),
     ("blocking", "3 observed categor(ies) exist only as configurable model variants (one event type per form)", "preflight.event_types.variants"),
+    ("blocking", "1 observed categor(ies) exist only as configurable model variants (one event type per form), and no form is the widest", "preflight.event_types.variants"),
+    ("warning", "2 observed categor(ies) have one event type per form of the configurable model; their observations go to the widest one", "preflight.event_types.widest"),
 ])
 def test_the_four_event_type_findings_are_told_apart(findings, level, message, key):
     assert findings.from_preflight({"blocking": [PRE("event_types", level, message)]})[0]["key"] == key
@@ -239,7 +241,7 @@ def test_a_finding_the_rules_do_not_recognise_has_no_key(findings):
 def test_every_key_the_module_can_emit_is_listed(findings):
     assert {"checklist.team", "preflight.event_types.unmatched", "preflight.inactive_members.stranded", "import.patrols_failed",
             "datamodel.site_token_rejected"} <= findings.FINDING_KEYS
-    assert "preflight.check_failed" not in findings.FINDING_KEYS and len(findings.FINDING_KEYS) == 37
+    assert "preflight.check_failed" not in findings.FINDING_KEYS and len(findings.FINDING_KEYS) == 38
 
 
 def test_a_plans_findings_for_what_the_run_creates_say_so(findings):

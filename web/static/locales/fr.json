@@ -486,7 +486,12 @@
         "variants": {
           "title_one": "{{count}} catégorie observée n'existe que comme variantes du modèle configurable",
           "title_other": "{{count}} catégories observées n'existent que comme variantes du modèle configurable",
-          "fix": "L'import ne sait pas encore à quelle variante appartient une observation ; ces patrouilles ne peuvent donc pas encore être importées."
+          "fix": "SMART n'enregistre pas sur quel formulaire une observation a été faite, et aucun formulaire n'a et n'affiche tous les champs des autres : l'import ne peut donc pas en choisir un. Ces patrouilles ne peuvent pas encore être importées."
+        },
+        "widest": {
+          "title_one": "{{count}} catégorie observée figure sur plusieurs formulaires du modèle configurable ; ses observations vont au formulaire le plus large",
+          "title_other": "{{count}} catégories observées figurent sur plusieurs formulaires du modèle configurable ; leurs observations vont au formulaire le plus large",
+          "fix": "Cela n'arrête pas le chargement. SMART n'enregistre pas sur quel formulaire une observation a été faite. Les formulaires ont les mêmes champs avec les mêmes choix, et l'un d'eux affiche tous les champs. Chaque observation est importée comme un événement du type de ce formulaire, et les détails de l'événement listent les types parmi lesquels il a été choisi."
         }
       }
     },

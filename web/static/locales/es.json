@@ -486,7 +486,12 @@
         "variants": {
           "title_one": "{{count}} categoría observada existe solo como variantes del modelo configurable",
           "title_other": "{{count}} categorías observadas existen solo como variantes del modelo configurable",
-          "fix": "La importación todavía no sabe a qué variante pertenece una observación, así que estas patrullas no se pueden importar aún."
+          "fix": "SMART no registra en qué formulario se hizo una observación, y ningún formulario tiene y muestra todos los campos de los demás, así que la importación no puede elegir uno. Estas patrullas no se pueden importar aún."
+        },
+        "widest": {
+          "title_one": "{{count}} categoría observada está en varios formularios del modelo configurable; sus observaciones van al formulario más amplio",
+          "title_other": "{{count}} categorías observadas están en varios formularios del modelo configurable; sus observaciones van al formulario más amplio",
+          "fix": "Esto no detiene la carga. SMART no registra en qué formulario se hizo una observación. Los formularios tienen los mismos campos con las mismas opciones, y uno de ellos muestra todos los campos. Cada observación se importa como un evento del tipo de ese formulario, y los detalles del evento enumeran los tipos entre los que se eligió."
         }
       }
     },

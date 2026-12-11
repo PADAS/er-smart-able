@@ -486,7 +486,12 @@
         "variants": {
           "title_one": "{{count}} observed category exists only as configurable model variants",
           "title_other": "{{count}} observed categories exist only as configurable model variants",
-          "fix": "The import cannot yet tell which variant an observation belongs to, so these patrols cannot be imported yet."
+          "fix": "SMART does not record which form an observation was made on, and no form has and shows every field of the others, so the import cannot choose one. These patrols cannot be imported yet."
+        },
+        "widest": {
+          "title_one": "{{count}} observed category is on several forms of the configurable model; its observations go to the widest form",
+          "title_other": "{{count}} observed categories are on several forms of the configurable model; their observations go to the widest form",
+          "fix": "This does not stop the load. SMART does not record which form an observation was made on. The forms hold the same fields with the same choices, and one of them shows every field. Each observation is imported as an event of that form's type, and the event's details list the types it was chosen from."
         }
       }
     },

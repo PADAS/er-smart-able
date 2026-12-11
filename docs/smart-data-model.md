@@ -278,12 +278,20 @@ layers: pick a configurable model to see which options each form keeps.
    as Botswana's carcass types can only be told apart for data collected in
    ER from now on, not for migrated history.
 
-   As of er-smart-sync 0.8.0 the import supports only categories with
-   **one** matching event type on the site. How each push fares:
-   - *Split push alone:* `patrol-preflight` reports variant categories as a
-     blocking finding ("exist only as configurable model variants"), and
-     `import-patrols --allow-blocking` imports the other patrols and skips
-     these. A variant mapping is a listed follow-up.
+   The import needs **one** event type for each category. How each push
+   fares, as of er-smart-sync 0.20.0:
+   - *Split push alone:* `patrol-preflight` reads the variants' schemas from
+     the site and looks for the **widest** one: every field the variants
+     share has the same type and choice list, and one variant has every
+     field and shows every field that any of them shows (and is a polygon
+     type when any of them is). The category's observations are then
+     imported as events of that type. The finding is a warning, and each
+     event lists the types it was chosen from under
+     `smart_.event_type_chosen_from`. When no variant is the widest, the
+     finding is blocking ("exist only as configurable model variants … and
+     no form is the widest"): `import-patrols --allow-blocking` imports the
+     other patrols and skips these, and the hosted load stops. A variant
+     mapping is a listed follow-up.
    - *Consolidate push:* the event type has the plain
      `<prefix>_<category path>` value, so preflight matches it and does
      **not** warn. But the import writes the SMART attribute keys
