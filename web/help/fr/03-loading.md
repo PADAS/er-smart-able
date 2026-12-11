@@ -36,7 +36,7 @@ Si aucun groupe n'est nommé et que la configuration des patrouilles du site n'e
 
 ## Catégorie d'événements {#load-category}
 
-La catégorie d'événements est la catégorie EarthRanger où vont les types d'événement que ce chargement crée. Par défaut, c'est `smart-<conservation area id>`, ou `smart-<event type set name>` pour un chargement avec un modèle configurable. Quand le site a déjà les types d'événement de ce chargement, ils restent dans leur catégorie et les nouveaux les y rejoignent, quoi qu'on saisisse ici. La page du chargement nomme cette catégorie une fois le plan établi.
+La catégorie d'événements est la catégorie EarthRanger où vont les types d'événement que ce chargement crée. Par défaut, c'est `smart-<conservation area id>`, ou `SMART` pour un chargement avec un modèle configurable : EarthRanger affiche la catégorie comme « SMART » suivi du nom du modèle. Un chargement dont l'ensemble de types d'événement a son propre nom, différent de celui du modèle, reçoit `smart-<event type set name>`. Quand le site a déjà les types d'événement de ce chargement, ils restent dans leur catégorie et les nouveaux les y rejoignent, quoi qu'on saisisse ici. La page du chargement nomme cette catégorie une fois le plan établi.
 
 ## Plusieurs zones de conservation sur un même site {#load-sets}
 

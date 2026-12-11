@@ -36,7 +36,7 @@ Ikiwa hakuna kundi lililotajwa na usanidi wa doria wa tovuti hauna kundi lolote,
 
 ## Kategoria ya matukio {#load-category}
 
-Kategoria ya matukio ni kategoria ya EarthRanger ambamo aina za matukio zinazoundwa na uingizaji huu zinawekwa. Chaguo-msingi ni `smart-<conservation area id>`, au `smart-<event type set name>` kwa uingizaji wenye moduli inayosanidika. Tovuti ikiwa tayari ina aina za matukio za uingizaji huu, zinabaki katika kategoria zilimo na mpya zinajiunga nazo humo, bila kujali kilichoandikwa hapa. Ukurasa wa uingizaji unataja kategoria hiyo baada ya mpango kutengenezwa.
+Kategoria ya matukio ni kategoria ya EarthRanger ambamo aina za matukio zinazoundwa na uingizaji huu zinawekwa. Chaguo-msingi ni `smart-<conservation area id>`, au `SMART` kwa uingizaji wenye moduli inayosanidika: EarthRanger inaonyesha kategoria kama "SMART" ikifuatiwa na jina la moduli. Uingizaji ambao seti yake ya aina za matukio ina jina lake yenyewe, tofauti na jina la moduli, unapata `smart-<event type set name>`. Tovuti ikiwa tayari ina aina za matukio za uingizaji huu, zinabaki katika kategoria zilimo na mpya zinajiunga nazo humo, bila kujali kilichoandikwa hapa. Ukurasa wa uingizaji unataja kategoria hiyo baada ya mpango kutengenezwa.
 
 ## Maeneo kadhaa ya hifadhi kwenye tovuti moja {#load-sets}
 

@@ -36,7 +36,7 @@ Se nenhum for informado e a configuração de patrulhas do site não listar nenh
 
 ## Categoria de eventos {#load-category}
 
-A categoria de eventos é a categoria do EarthRanger para onde vão os tipos de evento que esta carga cria. O padrão é `smart-<conservation area id>`, ou `smart-<event type set name>` em uma carga com um modelo configurável. Quando o site já tem os tipos de evento desta carga, eles ficam na categoria em que estão e os novos se juntam a eles ali, seja qual for o valor digitado aqui. A página da carga informa essa categoria depois que o plano é feito.
+A categoria de eventos é a categoria do EarthRanger para onde vão os tipos de evento que esta carga cria. O padrão é `smart-<conservation area id>`, ou `SMART` em uma carga com um modelo configurável: o EarthRanger mostra a categoria como "SMART" seguido do nome do modelo. Uma carga cujo conjunto de tipos de evento tem um nome próprio, diferente do nome do modelo, recebe `smart-<event type set name>`. Quando o site já tem os tipos de evento desta carga, eles ficam na categoria em que estão e os novos se juntam a eles ali, seja qual for o valor digitado aqui. A página da carga informa essa categoria depois que o plano é feito.
 
 ## Várias áreas de conservação em um mesmo site {#load-sets}
 

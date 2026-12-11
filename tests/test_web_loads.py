@@ -458,8 +458,8 @@ def test_a_load_with_a_configurable_model_gets_a_set_name(client, launches):
     post = lambda **options: c.post(f"/api/datasets/{ds}/loads", json={"ca_id": "ALPHA", "site_id": site, "options": options})
     r = post(configurable_model="abc")
     assert r.status_code == 201, r.text
-    # the model's label, and the category that goes with it
-    assert r.json()["options"]["event_type_set"] == "Mobile" and r.json()["options"]["event_category"] == "smart-mobile"
+    # the model's label; the category is SMART alone, because the push adds the model's name to it
+    assert r.json()["options"]["event_type_set"] == "Mobile" and r.json()["options"]["event_category"] == "SMART"
     store.update_load(r.json()["id"], status="done")
     r = post(configurable_model="abc", event_type_set="  Region 5  ")
     assert r.json()["options"]["event_type_set"] == "Region 5" and r.json()["options"]["event_category"] == "smart-region-5"

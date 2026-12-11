@@ -620,8 +620,14 @@ function defaultEventCategory(caId) {
   return (s.length >= 2 ? s : 'smart-ca').slice(0, 30);
 }
 
-// mirrors findings.set_category: smart-<set name>, made safe the same way
-function defaultSetCategory(name) { return defaultEventCategory(name.normalize('NFKC').toLowerCase().trim().split(/\s+/).join(' ') || 'set'); }
+// mirrors findings.set_category: SMART for a set named as its model (the push adds the model's name, and
+// smart-<name> gave it twice), smart-<set name> made safe the same way for a set with a name of its own
+// upper then lower stands in for Python's casefold, which the server compares set names with: Straße and STRASSE are one set
+function normalSetName(name) { return String(name || '').normalize('NFKC').toUpperCase().toLowerCase().trim().split(/\s+/).join(' '); }
+function defaultSetCategory(name, modelName) {
+  if (modelName && normalSetName(name) === normalSetName(modelName)) return 'SMART';
+  return defaultEventCategory(normalSetName(name) || 'set');
+}
 
 // keep: the form's values and site choice, when the dialog is reopened after the add-a-site detour
 async function loadDialog(d, caId, keep) {
@@ -650,10 +656,11 @@ async function loadDialog(d, caId, keep) {
     lastDefault = def;
   };
   const areaOf = () => d.export.find(e => e.dir === $('#ldCa').value) || d.export[0];
+  const modelLabel = () => { const m = areaOf().configurable_models.find(m => m.uuid === $('#ldCm').value); return m ? String(m.label || '') : ''; };
   // a load with a configurable model has a set name: the model's, unless the reader changes it
   const setChanged = () => {
     const name = $('#ldSet').value.trim();
-    setCategory($('#ldCm').value && name ? defaultSetCategory(name) : defaultEventCategory(areaOf().ca_id));
+    setCategory($('#ldCm').value && name ? defaultSetCategory(name, modelLabel()) : defaultEventCategory(areaOf().ca_id));
   };
   const modelChanged = () => {
     const m = areaOf().configurable_models.find(m => m.uuid === $('#ldCm').value);
@@ -678,7 +685,7 @@ async function loadDialog(d, caId, keep) {
   render();
   if (keep) { ids.forEach(i => { $('#' + i).value = keep[i]; }); $('#ldLang').value = keep.ldLang; $('#ldCm').value = keep.ldCm; $('#ldSetRow').hidden = !keep.ldCm; $('#ldSet').value = keep.ldSet || ''; if (keep.site) $('#ldSite').value = keep.site;
     // lastDefault is what the server would default to for the restored form, so a category the reader typed is still theirs
-    if (keep.ldCm && $('#ldSet').value.trim()) lastDefault = defaultSetCategory($('#ldSet').value.trim()); }
+    if (keep.ldCm && $('#ldSet').value.trim()) lastDefault = defaultSetCategory($('#ldSet').value.trim(), modelLabel()); }
   scopeChanged(); $('#ldCa').onchange = () => { render(); scopeChanged(); };
   if (!model) $('#ldScope').onchange = scopeChanged;   // a model dataset's form has no "what to load"
   $('#ldCm').onchange = modelChanged; $('#ldSet').oninput = setChanged;

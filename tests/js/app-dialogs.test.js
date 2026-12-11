@@ -209,6 +209,19 @@ test('uploading again for a model dataset packs the .xml files under the dataset
   const again = calls.find(c => c.url === '/api/datasets/m1/upload');
   assert.equal(again.body.filename, 'DEMO data model.zip');
 });
+test('the default category of a model load is SMART, and smart-<set name> once the set has a name of its own', async () => {
+  const { ctx, dom } = boot();
+  await ctx.loadDialog(md, 'DEMO');
+  dom.querySelector('#ldCm').value = 'u1'; dom.querySelector('#ldCm').onchange();
+  assert.equal(dom.querySelector('#ldSet').value, 'Patrol'); assert.equal(dom.querySelector('#ldCategory').value, 'SMART');
+  dom.querySelector('#ldSet').value = 'Region 5'; dom.querySelector('#ldSet').oninput();
+  assert.equal(dom.querySelector('#ldCategory').value, 'smart-region-5');
+  dom.querySelector('#ldSet').value = ' patrol '; dom.querySelector('#ldSet').oninput();
+  assert.equal(dom.querySelector('#ldCategory').value, 'SMART');
+  // names are compared as the server compares them (findings.set_category): Straße and STRASSE are one set
+  assert.equal(ctx.defaultSetCategory('STRASSE', 'Straße'), 'SMART');
+  assert.equal(ctx.defaultSetCategory('Straße'), 'smart-strasse');
+});
 test('the model load dialog survives the add-a-site detour: what was chosen is kept, and restored', async () => {
   const { ctx, dom, calls } = boot();
   let detour = null;
@@ -225,11 +238,11 @@ test('the model load dialog survives the add-a-site detour: what was chosen is k
   ctx.loadDialog = (d, ca, k) => { kept = k; };
   detour.onCreated({ id: 's2' });
   assert.equal(kept.site, 's2'); assert.equal(kept.ldLang, 'fr'); assert.equal(kept.ldCm, 'u1'); assert.equal(kept.ldSet, 'Patrol'); assert.equal(kept.ldExisting, 'update');
-  assert.equal(kept.ldCategory, 'smart-patrol'); assert.ok(!('ldScope' in kept) && !('ldRoster' in kept));
+  assert.equal(kept.ldCategory, 'SMART'); assert.ok(!('ldScope' in kept) && !('ldRoster' in kept));
   await fresh.ctx.loadDialog(md, kept.ca, JSON.parse(JSON.stringify(kept)));
   await fresh.dom.querySelector('#ldForm').onsubmit(submitEvent());
   const post = fresh.calls.find(c => c.method === 'POST');
-  assert.deepEqual(post.body.options, { language: 'fr', configurable_model: 'u1', event_type_set: 'Patrol', event_category: 'smart-patrol', existing_event_types: 'update' });
+  assert.deepEqual(post.body.options, { language: 'fr', configurable_model: 'u1', event_type_set: 'Patrol', event_category: 'SMART', existing_event_types: 'update' });
   assert.equal(calls.filter(c => c.method === 'POST').length, 0, 'nothing was sent before the detour');
 });
 

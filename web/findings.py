@@ -55,8 +55,19 @@ def set_prefix(name) -> str:
     return f"{FILE_BASED_CA_UUID}_{set_key(name)}" if name else FILE_BASED_CA_UUID
 
 
-def set_category(name: str) -> str:
-    """The default event category of a load with a set name: smart-<name>, made safe as ca_identifier's is."""
+MODEL_CATEGORY = "SMART"
+
+
+def set_category(name: str, model_name: str | None = None) -> str:
+    """The default event category of a load with a set name.
+
+    er-smart-sync names the category <identifier> <model name>. A set has its model's name unless
+    the reader gives it another, and smart-<name> then put the name in the category twice
+    ("smart-rangers Rangers"). So for a set named as its model the identifier is SMART alone, and
+    the category reads "SMART Rangers". A set with a name of its own keeps smart-<name>, made
+    safe as ca_identifier's is: two sets of one model stay in two categories."""
+    if model_name and _normal_set_name(name) == _normal_set_name(model_name):
+        return MODEL_CATEGORY
     return ca_identifier(_normal_set_name(name) or "set")
 
 
