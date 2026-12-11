@@ -44,6 +44,7 @@ Les zones de conservation qui utilisent le même modèle de données partagent s
 
 - **Sans modèle configurable**, chaque chargement sur le site écrit le même ensemble de types d'événement et de listes d'options.
 - **Avec un modèle configurable**, les chargements qui ont le même nom d'**ensemble de types d'événement** partagent un seul ensemble. Ce nom est celui du modèle configurable, sauf si vous le changez. Donnez-lui un autre nom pour garder les types d'événement d'un modèle à part de ceux d'un autre modèle du même nom. Donnez un même nom à deux modèles pour les réunir.
+- **Avec plusieurs modèles configurables** dans un chargement, choisissez le premier et cochez les autres sous **Autres modèles configurables à charger**. Chaque modèle reçoit son propre ensemble de types d'événement et sa propre catégorie d'événements, et le plan montre les types d'événement de chaque modèle sous le nom de son ensemble. Les patrouilles et les incidents sont enregistrés avec les types d'événement du premier modèle. Dans un même chargement, chaque modèle a besoin de son propre nom d'ensemble.
 
 Un chargement ne fait qu'ajouter à un ensemble. Il crée les types d'événement et les options de liste qui manquent au site. Ce qu'il fait de ceux que le site a déjà dépend de votre choix (voir « Modifications faites sur le site » ci-dessous). Il ne désactive jamais une option ni un type d'événement, et ne déplace jamais un type d'événement vers une autre catégorie. Une option ou un type d'événement retiré de SMART reste donc actif sur le site jusqu'à ce qu'un administrateur le désactive.
 
@@ -79,7 +80,7 @@ Un chargement ultérieur dans le même site peut élargir la période ou ajouter
 
 Un chargement d'un jeu de données **Modèle de données seulement** n'a qu'une étape, **Types d'événement**. Il crée les types d'événement, leurs choix de listes déroulantes et la catégorie d'événements, et rien d'autre : ni types de patrouille, ni champs universels de patrouille, ni écogardes, ni effectif, ni patrouilles. La fenêtre de chargement ne demande ni ce qu'il faut charger, ni le groupe des écogardes, ni les dates.
 
-- Chaque modèle configurable est un chargement à part, comme pour une sauvegarde. Six modèles font six chargements, chacun dans son propre ensemble de types d'événement.
+- Un chargement peut prendre plusieurs modèles configurables : choisissez-en un, puis cochez les autres sous **Autres modèles configurables à charger**. Six modèles peuvent faire un seul chargement, chacun dans son propre ensemble de types d'événement.
 - Rien n'est modifié dans vos fichiers en chemin : les types d'événement sont créés à partir d'eux exactement tels que vous les avez téléversés.
 - Une sauvegarde complète ou un export de zone de conservation de la même zone, téléversé plus tard, est un **nouveau jeu de données**. Son chargement dans le même site retrouve les mêmes types d'événement, tant que le nom de l'**ensemble de types d'événement** et la catégorie d'événements restent tels quels. Avec **Les laisser tels quels**, il les conserve et ne crée que ce qui manque ; son plan liste ceux qui diffèrent. Si quelqu'un donne à l'un des deux chargements un autre nom d'ensemble ou une autre catégorie, le plan montre les types d'événement comme nouveaux : c'est le signe qu'il faut s'arrêter et vérifier.
 

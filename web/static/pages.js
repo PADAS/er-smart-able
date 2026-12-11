@@ -331,6 +331,9 @@ function loadFormBody(d, sites) {
     (langHint ? '<p id="ldLangHint" class="tiny wide">' + T('loadDialog.modelLanguageHint') + '</p>' : '') +
     '<div id="ldSetRow" class="ld-grid wide" hidden>' + field('loadDialog.eventTypeSet', 'ldSet', '<input type="text" id="ldSet" maxlength="60" aria-describedby="ldSetHint">', 'ldSetHint', 'load-sets', true) +
     hint('ldSetHint', T('loadDialog.eventTypeSetHint')) + '</div>' +
+    // the area's other configurable models, each with its set name once ticked: the dialog fills ldMore (app.js)
+    '<fieldset id="ldMoreRow" class="wide ld-more" hidden><legend>' + T('loadDialog.moreModels') + '</legend><div id="ldMore"></div>' +
+    '<p class="tiny">' + T('loadDialog.moreModelsHint') + '</p></fieldset>' +
     (model ? '' : field('loadDialog.roster', 'ldRoster', '<input type="text" id="ldRoster" placeholder="' + T('loadDialog.rosterPlaceholder') + '" aria-describedby="ldRosterHint">', 'ldRosterHint', 'load-roster', true) +
       hint('ldRosterHint', T('loadDialog.rosterHint'))) +
     field('loadDialog.category', 'ldCategory', '<input type="text" id="ldCategory" maxlength="30" pattern="[A-Za-z0-9_\\-]{2,30}" required aria-describedby="ldCategoryHint">', 'ldCategoryHint', 'load-category') +
@@ -489,7 +492,9 @@ function loadFacts(l) {
   // conservation area keeps event types of its own from before areas shared them
   return [l.site ? l.site.url : '', set.category ? t('load.setCategory', { value: set.category }) : o.event_category ? t('load.eventCategory', { value: o.event_category }) : '', o.language ? t('load.language', { value: o.language }) : '', loadScope(l),
     o.configurable_model ? t('load.configurableModel', { value: o.configurable_model }) : '',
-    set.old ? t('load.oldSet') : (set.name || o.event_type_set) ? t('load.eventTypeSet', { value: set.name || o.event_type_set }) : '',   // set.name: a load made before set names has no option, and the job gave it the model's
+    set.old ? t('load.oldSet') : (set.name || o.event_type_set) ? t('load.eventTypeSet', { value: set.name || o.event_type_set }) : '',
+    // the load's other configurable models, by the names of their event type sets
+    (o.more_models || []).length ? t('load.moreSets', { value: o.more_models.map(x => x.event_type_set).join(', ') }) : '',   // set.name: a load made before set names has no option, and the job gave it the model's
     o.existing_event_types === 'keep' ? t('load.existingKeep') : o.existing_event_types === 'update' ? t('load.existingUpdate') : '',
     l.owner_email ? (l.created_at ? t('load.startedByWhen', { who: l.owner_email, when: fmtWhen(l.created_at) }) : t('load.startedBy', { who: l.owner_email })) : ''].filter(Boolean);
 }
@@ -543,7 +548,7 @@ function renderFinding(f) {
   const stage = hasMessage('stages.' + f.stage) ? t('stages.' + f.stage) : f.stage;
   const fix = !w.fix ? '' : step ? '<div class="remedy"><span class="mi" aria-hidden="true">build</span><div><b>' + T('findings.whatToDo') + '</b><p>' + w.fix + '</p></div></div>'
     : '<div class="tiny"><b>' + T('findings.fix') + '</b> ' + w.fix + '</div>';
-  return '<' + (step ? 'li' : 'div') + ' class="finding ' + esc(f.severity) + '"><b>' + w.title + '</b> <button class="help" data-help="finding-' + esc(f.code) + '" title="' + T('findings.howToFix') + '"><span class="mi" aria-hidden="true">help</span></button> <span class="tiny">' + esc(severity) + ' · ' + esc(stage) + (f.affected && f.affected.count ? ' · ' + tn('units.patrols', f.affected.count) : '') + '</span>' +
+  return '<' + (step ? 'li' : 'div') + ' class="finding ' + esc(f.severity) + '"><b>' + w.title + '</b> <button class="help" data-help="finding-' + esc(f.code) + '" title="' + T('findings.howToFix') + '"><span class="mi" aria-hidden="true">help</span></button> <span class="tiny">' + esc(severity) + ' · ' + esc(stage) + (f.model ? ' · ' + esc(f.model) : '') + (f.affected && f.affected.count ? ' · ' + tn('units.patrols', f.affected.count) : '') + '</span>' +
     ((f.values || []).length ? '<div class="values">' + f.values.map(v => '<span class="value"><span class="tiny">' + (v.label_key && hasMessage('findings.valueLabel.' + v.label_key) ? T('findings.valueLabel.' + v.label_key) : esc(v.label)) + '</span><code>' + esc(v.value) + '</code><button class="ghost" data-copy="' + esc(v.value) + '" title="' + T('findings.copy') + '"><span class="mi" aria-hidden="true">content_copy</span></button></span>').join('') + '</div>' : '') +
     (f.detail ? '<pre>' + esc(f.detail) + '</pre>' : '') + fix +
     // the stored English keeps what the translated sentence leaves out (a team's members, how many patrols name it)
@@ -723,7 +728,7 @@ function renderPlan(plan, modelOnly) {
   };
   // event types the site already has that differ from SMART, and what the load does with them: each with what
   // differs (the field keys are the site's and SMART's own, shown as they are)
-  const differs = () => {
+  const differs = plan => {
     const g = plan.event_types || {}, list = Array.isArray(g.differ) ? g.differ : [];
     if (!list.length) return '';
     const more = typeof g.more === 'object' && g.more ? g.more.differ || 0 : 0;
@@ -742,7 +747,13 @@ function renderPlan(plan, modelOnly) {
   // the line's wording depends on whether the plan has a date window and patrols already imported
   const patrolsLine = p => T(p.first ? (p.already_done ? 'plan.patrolsFromDone' : 'plan.patrolsFrom') : (p.already_done ? 'plan.patrolsDone' : 'plan.patrolsLine'),
     { total: fmtNum(p.total || 0), first: p.first, last: p.last, done: fmtNum(p.already_done || 0) }, { events: tn('units.observations', p.events || 0), points: tn('units.trackPoints', p.track_points || 0) });
-  const eventTypes = group(T('plan.eventCategories'), plan.event_categories) + group(T('plan.eventTypes'), plan.event_types, { extra: differs() });
+  // a load of several configurable models: each model's event categories and event types under the name of its set
+  const modelPart = (part, heading) => (heading ? '<div class="plan-model"><b>' + T('plan.setHeading', { name: heading }) + '</b></div>' : '') +
+    group(T('plan.eventCategories'), part.event_categories) + group(T('plan.eventTypes'), part.event_types, { extra: differs(part) });
+  const others = Array.isArray(plan.more_models) ? plan.more_models : [];
+  const setName = part => (part.event_type_set || {}).name || part.label || '';
+  const eventTypes = modelPart(plan, others.length ? setName(plan) : '') +
+    others.map(part => modelPart({ ...part, existing_event_types: plan.existing_event_types }, setName(part))).join('');
   if (modelOnly) return eventTypes;
   return eventTypes + group(T('plan.patrolTypes'), plan.patrol_types) +
     '<div><b>' + T('plan.universalFields') + '</b> ' + esc(plan.universal_patrol_fields) + '</div>' + group(T('plan.choices'), plan.choices) + group(T('plan.subjects'), plan.subjects, { noIdOnCreate: true }) +

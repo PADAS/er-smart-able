@@ -378,3 +378,19 @@ def test_failed_incidents_are_a_blocking_finding_of_their_own(findings):
     (f,) = findings.from_failed_incidents({"u1": "boom", "u2": "bang"}, {"u1": "INC-1"})
     assert f["code"] == "incidents_failed" and f["stage"] == "import" and f["severity"] == "blocking"
     assert f["key"] == "import.incidents_failed" and f["params"] == {"count": 2} and "INC-1: boom" in f["detail"] and "u2: bang" in f["detail"]
+
+
+def test_the_counters_of_several_models_add_up(findings):
+    F = findings
+    out = F.sum_stats({"event_types_created": 2, "event_category": "smart_a", "flag": True}, {"event_types_created": 3, "choices_created": 4, "event_category": "smart_b", "flag": True})
+    assert out == {"event_types_created": 5, "choices_created": 4, "event_category": "smart_a", "flag": True}
+
+
+def test_a_model_plan_is_the_model_s_event_categories_and_event_types(findings):
+    F = findings
+    part = F.model_plan(datamodel_stats={"event_types_unchanged": 3, "categories_existing": 1},
+                        dry_calls=[("post_event_type", ({"value": "x_snare", "display": "Snare"},), {}), ("post_event_category", ({"value": "smart_x", "display": "SMART X"},), {})],
+                        differences=[], event_type_set={"name": "X", "configurable_model": "u2", "label": "Model X", "category": "smart_x"})
+    assert set(part) == {"configurable_model", "label", "event_type_set", "event_categories", "event_types"}
+    assert part["label"] == "Model X" and part["event_types"]["create"] == [{"value": "x_snare", "label": "Snare"}] and part["event_types"]["unchanged"] == 3
+    assert part["event_categories"]["create"] == [{"value": "smart_x", "label": "SMART X"}]
