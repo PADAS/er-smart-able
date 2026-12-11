@@ -224,7 +224,13 @@ def waypoint_builder(db: SmartDb, ca_uuid: str, zone: ZoneInfo, attachments_root
                 if out_dir is not None:
                     dst = out_dir / rel
                     dst.parent.mkdir(parents=True, exist_ok=True)
-                    shutil.copyfile(src, dst)
+                    dst.unlink(missing_ok=True)
+                    try:
+                        # the same file under a second name: a photo is not held twice, which matters
+                        # where the disk is the job's memory. Nothing writes to either name afterwards
+                        os.link(src, dst)
+                    except OSError:   # another filesystem, or one without links
+                        shutil.copyfile(src, dst)
             elif missing is not None:
                 missing.append(rel)
             else:
