@@ -686,5 +686,5 @@ def test_the_translated_stops_page_names_the_event_type_findings_as_the_app_does
     out = tmp_path / "o"; site.build(out)
     for code in ("fr", "es", "pt", "sw"):
         h = html.unescape((out / code / "stops.html").read_text(encoding="utf-8"))
-        for english in ("No active event type", "Match more than one event type", "Map to an inactive event type", "Exist only as configurable model variants"):
+        for english in ("No active event type", "Match more than one event type", "Map to an inactive event type", "Exist only as configurable model variants", "On several forms of the configurable model"):
             assert english not in h, (code, english)

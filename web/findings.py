@@ -78,7 +78,8 @@ _CHECKLIST_PLAIN = ("roster_group", "enable_patrol_schemas", "permission_patrol_
 _PREFLIGHT_COUNTED = ("language", "time_coverage", "feature_flag", "permissions", "patrol_types", "segment_schema",
                       "choices", "subjects", "teams", "collection_type", "observers", "bundle_warnings")
 _EVENT_TYPE_VARIANTS = (("have no active event type", "unmatched"), ("match more than one event type", "ambiguous"),
-                        ("map to an inactive event type", "inactive"), ("exist only as configurable", "variants"))
+                        ("map to an inactive event type", "inactive"), ("exist only as configurable", "variants"),
+                        ("go to the widest one", "widest"))
 _TEAM_TITLE = re.compile(r"^Create the patrol team (.+)$")
 _GROUP_TITLE = re.compile(r"^Add the subjects to the `(.+)` subject group$")
 _UNCONFIGURED_TITLE = re.compile(r"^Add the `(.+)` subject group to the patrol configuration$")

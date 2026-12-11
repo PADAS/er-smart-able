@@ -486,7 +486,12 @@
         "variants": {
           "title_one": "Kategoria {{count}} yenye vielelezo ipo tu kama vibadala (variants) vya moduli inayosanidika",
           "title_other": "Kategoria {{count}} zenye vielelezo zipo tu kama vibadala (variants) vya moduli inayosanidika",
-          "fix": "Uingizaji bado hauwezi kujua kielelezo ni cha kibadala kipi, kwa hiyo doria hizi bado haziwezi kuingizwa."
+          "fix": "SMART hairekodi kielelezo kilifanywa kwenye fomu ipi, na hakuna fomu iliyo na na inayoonyesha sehemu zote za nyingine, kwa hiyo uingizaji hauwezi kuchagua moja. Doria hizi bado haziwezi kuingizwa."
+        },
+        "widest": {
+          "title_one": "Kategoria {{count}} iliyoonwa ipo kwenye fomu kadhaa za moduli inayosanidika; vielelezo vyake vinaenda kwenye fomu pana zaidi",
+          "title_other": "Kategoria {{count}} zilizoonwa zipo kwenye fomu kadhaa za moduli inayosanidika; vielelezo vyake vinaenda kwenye fomu pana zaidi",
+          "fix": "Hili halisimamishi upakiaji. SMART hairekodi kielelezo kilifanywa kwenye fomu ipi. Fomu zina sehemu zilezile zenye chaguo zilezile, na mojawapo inaonyesha sehemu zote. Kila kielelezo kinaingizwa kama tukio la aina ya fomu hiyo, na maelezo ya tukio yanaorodhesha aina ambazo ilichaguliwa kati yake."
         }
       }
     },
