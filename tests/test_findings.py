@@ -309,6 +309,11 @@ def test_the_set_prefix(findings):
 def test_the_default_category_of_a_set(findings):
     F = findings
     assert F.set_category("R5 Model") == "smart-r5-model"
+    # a set named as its model: the push adds the model's name, so the identifier does not hold it too
+    assert F.set_category("R5 Model", "R5 Model") == F.set_category("  r5   model ", "R5 Model") == "SMART"
+    assert F.set_category("Shared 2024", "R5 Model") == "smart-shared-2024"
+    assert F.set_category("R5 Model", None) == F.set_category("R5 Model", "") == "smart-r5-model"
+    assert F.EVENT_CATEGORY.fullmatch("SMART")
     for name in ("A very long configurable model name indeed", "模型", "-", "x"):
         assert F.EVENT_CATEGORY.fullmatch(F.set_category(name)), name
 

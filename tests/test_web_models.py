@@ -157,7 +157,7 @@ def test_a_model_load_names_its_set_and_category_as_any_load(client, launches):
     app, r = _load_of(client, {"configurable_model": "abc"})
     assert r.status_code == 201, r.text
     o = app.get_store().get_load(r.json()["id"])["options"]
-    assert o["event_type_set"] == "Mobile" and o["event_category"] == set_category("Mobile")
+    assert o["event_type_set"] == "Mobile" and o["event_category"] == set_category("Mobile", "Mobile") == "SMART"
     _, r = _load_of(client)
     assert r.status_code == 201, r.text
     assert app.get_store().get_load(r.json()["id"])["options"]["event_category"] == ca_identifier("ALPHA")

@@ -36,7 +36,7 @@ If none is named and the site's patrol configuration lists no group, the rangers
 
 ## Event category {#load-category}
 
-The event category is the EarthRanger category that the event types this load creates go into. The default is `smart-<conservation area id>`, or `smart-<event type set name>` for a load with a configurable model. When the site already has this load's event types, they stay in the category they are in and new ones join them there, whatever is entered here. The load page names that category once the plan is made.
+The event category is the EarthRanger category that the event types this load creates go into. The default is `smart-<conservation area id>`, or `SMART` for a load with a configurable model: EarthRanger shows the category as "SMART" followed by the model's name. A load whose event type set has a name of its own, not the model's, gets `smart-<event type set name>`. When the site already has this load's event types, they stay in the category they are in and new ones join them there, whatever is entered here. The load page names that category once the plan is made.
 
 ## Several conservation areas in one site {#load-sets}
 

@@ -660,7 +660,7 @@ def create_load(id: str, req: LoadCreate, user=Depends(current_user)):
         raise ApiError(400, "event_type_set_invalid", f"The event type set's name must be 1-{SET_NAME_MAX} characters")
     category = req.options.get("event_category")
     if category is None or (isinstance(category, str) and not category.strip()):
-        category = set_category(set_name) if set_name else ca_identifier(entry.get("ca_id"))
+        category = set_category(set_name, label) if set_name else ca_identifier(entry.get("ca_id"))
     elif not isinstance(category, str) or not EVENT_CATEGORY.fullmatch(category.strip()):
         raise ApiError(400, "event_category_invalid", "The event category must be 2-30 letters, digits, '-' or '_'")
     category = category.strip()
