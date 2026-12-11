@@ -218,6 +218,9 @@ test('the default category of a model load is SMART, and smart-<set name> once t
   assert.equal(dom.querySelector('#ldCategory').value, 'smart-region-5');
   dom.querySelector('#ldSet').value = ' patrol '; dom.querySelector('#ldSet').oninput();
   assert.equal(dom.querySelector('#ldCategory').value, 'SMART');
+  // names are compared as the server compares them (findings.set_category): Straße and STRASSE are one set
+  assert.equal(ctx.defaultSetCategory('STRASSE', 'Straße'), 'SMART');
+  assert.equal(ctx.defaultSetCategory('Straße'), 'smart-strasse');
 });
 test('the model load dialog survives the add-a-site detour: what was chosen is kept, and restored', async () => {
   const { ctx, dom, calls } = boot();

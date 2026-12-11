@@ -314,6 +314,8 @@ def test_the_default_category_of_a_set(findings):
     assert F.set_category("Shared 2024", "R5 Model") == "smart-shared-2024"
     assert F.set_category("R5 Model", None) == F.set_category("R5 Model", "") == "smart-r5-model"
     assert F.EVENT_CATEGORY.fullmatch("SMART")
+    # names are compared as set names are: Straße and STRASSE are one set (the dialog's test holds the same pair)
+    assert F.set_category("STRASSE", "Straße") == "SMART" and F.set_category("Straße") == "smart-strasse"
     for name in ("A very long configurable model name indeed", "模型", "-", "x"):
         assert F.EVENT_CATEGORY.fullmatch(F.set_category(name)), name
 

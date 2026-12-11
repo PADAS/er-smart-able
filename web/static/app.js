@@ -622,7 +622,8 @@ function defaultEventCategory(caId) {
 
 // mirrors findings.set_category: SMART for a set named as its model (the push adds the model's name, and
 // smart-<name> gave it twice), smart-<set name> made safe the same way for a set with a name of its own
-function normalSetName(name) { return String(name || '').normalize('NFKC').toLowerCase().trim().split(/\s+/).join(' '); }
+// upper then lower stands in for Python's casefold, which the server compares set names with: Straße and STRASSE are one set
+function normalSetName(name) { return String(name || '').normalize('NFKC').toUpperCase().toLowerCase().trim().split(/\s+/).join(' '); }
 function defaultSetCategory(name, modelName) {
   if (modelName && normalSetName(name) === normalSetName(modelName)) return 'SMART';
   return defaultEventCategory(normalSetName(name) || 'set');
