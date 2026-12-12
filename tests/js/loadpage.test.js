@@ -253,3 +253,20 @@ test('a load without model_only keeps its stages and its plan\'s patrol sections
   assert.equal(P.renderPlan(MODEL_PLAN, false), plan);
   for (const key of ['plan.patrolTypes', 'plan.universalFields', 'plan.choices', 'plan.subjects', 'plan.roster', 'plan.patrols']) assert.ok(plan.includes('<b>' + P.T(key) + '</b>'), key);
 });
+
+test('a plan of several configurable models shows each model\'s event types under the name of its set', () => {
+  const part = (name, value) => ({ event_type_set: { name }, event_categories: { create: [], update: [] }, event_types: { create: [{ value, label: 'Snare' }], update: [] } });
+  const h = P.renderPlan({ ...part('Mobile', 'a_snare'), existing_event_types: 'keep',
+    more_models: [{ ...part('Science <b>', 'b_snare'), label: 'Research', configurable_model: 'u2',
+      event_types: { create: [], update: [], differ: [{ value: 'b_trap', label: 'Trap', smart_only: ['notes'] }] } }] }, true);
+  assert.match(h, /Event type set Mobile[\s\S]*a_snare[\s\S]*Event type set Science &lt;b&gt;[\s\S]*b_trap/);
+  assert.match(h, /left as they are: 1/);   // the other model's differences read as the load's own do
+  assert.doesNotMatch(P.renderPlan(part('Mobile', 'a_snare'), true), /Event type set Mobile/);   // one model: no heading, as before
+});
+test('a load of several models names its other sets, and a finding names the model it is about', () => {
+  const facts = P.loadFacts({ options: { configurable_model: 'u1', event_type_set: 'Mobile', more_models: [{ configurable_model: 'u2', event_type_set: 'Science' }, { configurable_model: 'u3', event_type_set: 'East' }] } });
+  assert.ok(facts.includes('and event type sets Science, East'), facts.join(' | '));
+  const f = { code: 'event_types_overwritten', severity: 'warning', stage: 'datamodel', title: 'W' };
+  assert.match(P.renderFinding({ ...f, model: 'Research <i>' }), /Research &lt;i&gt;/);
+  assert.doesNotMatch(P.renderFinding(f), /undefined/);
+});

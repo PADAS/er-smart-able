@@ -824,3 +824,37 @@ def test_a_file_in_an_encoding_python_lacks_stops_the_load_with_what_to_do(tmp_p
     f.write_bytes(b'<?xml version="1.0" encoding="x-nothing"?><a>\xe9</a>')
     with pytest.raises(RuntimeError, match="save it as UTF-8"):
         load_job.as_utf8_file(f, tmp_path / "twins")
+
+
+# ---- several configurable models in one load
+def _second_model(export: Path):
+    """The area gets a second configurable model: a copy of its first under another uuid and another name."""
+    area = export / "ALPHA"
+    first = (area / f"configurable_model_{CM}.xml").read_text()
+    dm = json.loads((area / "datamodel.json").read_text())
+    entry = next(m for m in dm["configurable_models"] if m["uuid"] == CM)
+    assert entry["label"] in first
+    (area / f"configurable_model_{OTHER_CM}.xml").write_text(first.replace(entry["label"], "Rangers East"))
+    dm["configurable_models"].append({**entry, "uuid": OTHER_CM, "label": "Rangers East"})
+    (area / "datamodel.json").write_text(json.dumps(dm))
+
+
+def test_a_plan_of_two_models_pushes_each_into_its_own_set_and_category(smart_parquet, tmp_path, monkeypatch):
+    load = _plan(smart_parquet, tmp_path, monkeypatch, prepare=_second_model, scope="datamodel", configurable_model=CM,
+                 event_type_set="Region 5", event_category="SMART",
+                 more_models=[{"configurable_model": OTHER_CM, "event_type_set": "Rangers East", "event_category": "SMART"}])
+    F = sys.modules["findings"]
+    plan, first = load["plan"], load["event_type_set"]
+    (other,) = load["more_event_type_sets"]
+    assert other["name"] == "Rangers East" and other["prefix"] == F.set_prefix("Rangers East") and other["label"] == "Rangers East"
+    assert first["prefix"] != other["prefix"] and first["category"] and other["category"] and first["category"] != other["category"]
+    (part,) = plan["more_models"]
+    assert part["event_type_set"] == other and part["event_types"]["create"]
+    assert all(e["value"].startswith(other["prefix"] + "_") for e in part["event_types"]["create"])
+    assert all(e["value"].startswith(first["prefix"] + "_") for e in plan["event_types"]["create"])
+    # each model's category is created by its own push, and the patrol setup is planned once
+    assert [e["value"] for e in part["event_categories"]["create"]] == [other["category"]]
+    assert [e["value"] for e in plan["event_categories"]["create"]] == [first["category"]]
+    assert plan["patrol_types"]["create"]
+    created = load["stages"]["datamodel"]["metrics"]["event_types_created"]
+    assert created == len(plan["event_types"]["create"]) + len(part["event_types"]["create"])

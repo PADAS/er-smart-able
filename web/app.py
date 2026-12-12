@@ -50,7 +50,7 @@ from pydantic import BaseModel
 from auth import AUTH_DISABLED, allowed_entries, current_user, email_allowed, end_session, start_session
 from er_site import HostError, SiteUnreachable, TokenRejected, check_token, normalize_host
 from errors import ApiError
-from findings import EVENT_CATEGORY, SET_NAME_MAX, ca_identifier, set_category
+from findings import EVENT_CATEGORY, SET_NAME_MAX, ca_identifier, set_category, set_key
 from store import (EXTRACT_ACTIVE, LOAD_ACTIVE, load_working, LOAD_FIELDS, ROOT, LocalStore, access, can_read, can_view, extract_in_progress, get_store, is_owner,
                    load_in_progress, now, pending_object, safe_relpath, stored_name, upload_expires_at, upload_object)
 
@@ -619,6 +619,26 @@ def _start(load_id: str, mode: str, claim_status: str):
     _launch(load_id, mode)
 
 
+def _model_set(entry: dict, cm: Optional[str], set_name, category) -> tuple:
+    """The event type set name and the event category of one configurable model of a load (cm None: the
+    whole data model, which has no set), from what the request gave for them."""
+    if set_name is not None and not isinstance(set_name, str):
+        raise ApiError(400, "event_type_set_invalid", f"The event type set's name must be 1-{SET_NAME_MAX} characters")
+    set_name = (set_name or "").strip() or None
+    # the default is the model's name, whole: the job gives a load made before set names the same one, and a
+    # name cut short would be another set
+    label = (next(c.get("label") for c in entry["configurable_models"] if c["uuid"] == cm) or cm).strip() if cm else None
+    if cm and not set_name:
+        set_name = label
+    if set_name and len(set_name) > SET_NAME_MAX and set_name != label:
+        raise ApiError(400, "event_type_set_invalid", f"The event type set's name must be 1-{SET_NAME_MAX} characters")
+    if category is None or (isinstance(category, str) and not category.strip()):
+        category = set_category(set_name, label) if set_name else ca_identifier(entry.get("ca_id"))
+    elif not isinstance(category, str) or not EVENT_CATEGORY.fullmatch(category.strip()):
+        raise ApiError(400, "event_category_invalid", "The event category must be 2-30 letters, digits, '-' or '_'")
+    return set_name, category.strip()
+
+
 @app.post("/api/datasets/{id}/loads", status_code=201)
 def create_load(id: str, req: LoadCreate, user=Depends(current_user)):
     doc = _load(id, user)
@@ -641,29 +661,37 @@ def create_load(id: str, req: LoadCreate, user=Depends(current_user)):
     language = req.options.get("language") or entry.get("default_language")
     if language not in entry.get("languages", []):
         raise ApiError(400, "language_not_in_bundle", f"Language {language!r} is not in the bundle", language=language)
+    models = [c["uuid"] for c in entry.get("configurable_models", [])]
     cm = req.options.get("configurable_model") or None
-    if cm and cm not in [c["uuid"] for c in entry.get("configurable_models", [])]:
+    if cm and cm not in models:
         raise ApiError(400, "unknown_model", "Unknown configurable model")
-    # the set: which event types and lists this load shares with other areas' loads into the site
-    set_name = req.options.get("event_type_set")
-    if set_name is not None and not isinstance(set_name, str):
+    if req.options.get("event_type_set") is not None and not isinstance(req.options["event_type_set"], str):
         raise ApiError(400, "event_type_set_invalid", f"The event type set's name must be 1-{SET_NAME_MAX} characters")
-    set_name = (set_name or "").strip() or None
-    if set_name and not cm:
+    if (req.options.get("event_type_set") or "").strip() and not cm:
         raise ApiError(400, "set_without_model", "Only a load with a configurable model has an event type set")
-    # the default is the model's name, whole: the job gives a load made before set names the same one, and a
-    # name cut short would be another set
-    label = (next(c.get("label") for c in entry["configurable_models"] if c["uuid"] == cm) or cm).strip() if cm else None
-    if cm and not set_name:
-        set_name = label
-    if set_name and len(set_name) > SET_NAME_MAX and set_name != label:
-        raise ApiError(400, "event_type_set_invalid", f"The event type set's name must be 1-{SET_NAME_MAX} characters")
-    category = req.options.get("event_category")
-    if category is None or (isinstance(category, str) and not category.strip()):
-        category = set_category(set_name, label) if set_name else ca_identifier(entry.get("ca_id"))
-    elif not isinstance(category, str) or not EVENT_CATEGORY.fullmatch(category.strip()):
-        raise ApiError(400, "event_category_invalid", "The event category must be 2-30 letters, digits, '-' or '_'")
-    category = category.strip()
+    set_name, category = _model_set(entry, cm, req.options.get("event_type_set"), req.options.get("event_category"))
+    # the other configurable models of the load: each one's event types go into a set and a category of its own.
+    # The model above is the one the patrols and incidents are recorded against.
+    more = req.options.get("more_models")
+    if more is None:
+        more = []
+    if not isinstance(more, list) or not all(isinstance(x, dict) for x in more) or len(more) > len(models):
+        raise ApiError(400, "more_models_invalid", "The other configurable models must be a list of models of this conservation area")
+    if more and not cm:
+        raise ApiError(400, "more_models_without_model", "Choose the first configurable model before adding others")
+    more_models, seen_models, seen_sets = [], {cm}, {set_key(set_name)} if set_name else set()
+    for x in more:
+        other = x.get("configurable_model")
+        if not isinstance(other, str) or other not in models:
+            raise ApiError(400, "unknown_model", "Unknown configurable model")
+        if other in seen_models:
+            raise ApiError(400, "model_repeated", "A load takes each configurable model once")
+        other_set, other_category = _model_set(entry, other, x.get("event_type_set"), x.get("event_category"))
+        if set_key(other_set) in seen_sets:
+            raise ApiError(400, "event_type_set_repeated", "Each configurable model of a load needs an event type set name of its own",
+                           name=other_set)
+        seen_models.add(other); seen_sets.add(set_key(other_set))
+        more_models.append({"configurable_model": other, "event_type_set": other_set, "event_category": other_category})
     # event types and dropdown options the site already has: left as they are, unless the load is to update them from SMART
     existing = req.options.get("existing_event_types")
     if existing is None:
@@ -674,6 +702,7 @@ def create_load(id: str, req: LoadCreate, user=Depends(current_user)):
     load_id = store.create_load({
         "dataset_id": id, "ca_id": req.ca_id, "site_id": site["id"], "owner_uid": user["uid"], "owner_email": user["email"],
         "options": {"language": language, "configurable_model": cm, "event_type_set": set_name,
+                    **({"more_models": more_models} if more_models else {}),
                     "roster_group": None if model_only else (req.options.get("roster_group") or "").strip() or None,
                     "event_category": category, "existing_event_types": existing, "scope": scope, "since": since, "until": until,
                     **({"model_only": True} if model_only else {})},

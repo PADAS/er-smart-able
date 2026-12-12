@@ -638,6 +638,7 @@ async function loadDialog(d, caId, keep) {
   if (!sites.length) return siteDialog(() => loadDialog(d, caId));
   const addSite = kept => siteDialog(site => loadDialog(d, kept.ca || caId, { ...kept, site: site.id }), () => loadDialog(d, kept.ca || caId, kept));
   let lastDefault = null, autoDm = false;
+  let more = [];   // the area's other configurable models: { uuid, label, on, set }, ticked and named in the dialog
   const model = isModelDataset(d);   // its form has no "what to load", roster group or date window (loadFormBody)
   const render = () => {
     const ca = d.export.find(e => e.dir === $('#ldCa').value) || d.export[0];
@@ -662,11 +663,27 @@ async function loadDialog(d, caId, keep) {
     const name = $('#ldSet').value.trim();
     setCategory($('#ldCm').value && name ? defaultSetCategory(name, modelLabel()) : defaultEventCategory(areaOf().ca_id));
   };
+  // the other models a load can take with the chosen one: a tick each, and a set name (the model's, as above) once ticked
+  const renderMore = () => {
+    const cm = $('#ldCm').value, was = new Map(more.map(x => [x.uuid, x]));
+    more = !cm ? [] : areaOf().configurable_models.filter(m => m.uuid !== cm).map(m => was.get(m.uuid) ||
+      { uuid: m.uuid, label: String(m.label || '').trim(), on: false, set: String(m.label || '').trim() });
+    $('#ldMoreRow').hidden = !more.length;
+    $('#ldMore').innerHTML = more.map((x, i) => '<div class="ld-more-row"><label><input type="checkbox" id="ldMore' + i + '"' + (x.on ? ' checked' : '') + '> ' + esc(x.label) + '</label>' +
+      '<input type="text" id="ldMoreSet' + i + '" maxlength="60" value="' + esc(x.set) + '" aria-label="' + esc(t('loadDialog.moreModelSet', { name: x.label })) + '"' + (x.on ? '' : ' hidden') + '></div>').join('');
+    more.forEach((x, i) => {
+      const box = $('#ldMore' + i), set = $('#ldMoreSet' + i);
+      box.checked = x.on; set.hidden = !x.on;
+      box.onchange = () => { x.on = !!box.checked; set.hidden = !x.on; };
+      set.oninput = () => { x.set = set.value; };
+    });
+  };
   const modelChanged = () => {
     const m = areaOf().configurable_models.find(m => m.uuid === $('#ldCm').value);
     $('#ldSetRow').hidden = !m;
     $('#ldSet').value = m ? String(m.label || '').trim() : '';   // whole, even past the field's limit: a name cut short would be another set
     setChanged();
+    renderMore();
   };
   dialog(t('loadDialog.title', { name: d.name }), loadFormBody(d, sites));
   const hideHint = wireHints($('#ldForm'));
@@ -685,7 +702,10 @@ async function loadDialog(d, caId, keep) {
   render();
   if (keep) { ids.forEach(i => { $('#' + i).value = keep[i]; }); $('#ldLang').value = keep.ldLang; $('#ldCm').value = keep.ldCm; $('#ldSetRow').hidden = !keep.ldCm; $('#ldSet').value = keep.ldSet || ''; if (keep.site) $('#ldSite').value = keep.site;
     // lastDefault is what the server would default to for the restored form, so a category the reader typed is still theirs
-    if (keep.ldCm && $('#ldSet').value.trim()) lastDefault = defaultSetCategory($('#ldSet').value.trim(), modelLabel()); }
+    if (keep.ldCm && $('#ldSet').value.trim()) lastDefault = defaultSetCategory($('#ldSet').value.trim(), modelLabel());
+    const models = areaOf().configurable_models;
+    more = (keep.ldMore || []).filter(x => models.some(m => m.uuid === x.uuid)).map(x => ({ uuid: x.uuid, label: String(models.find(m => m.uuid === x.uuid).label || '').trim(), on: true, set: x.set }));
+    renderMore(); }
   scopeChanged(); $('#ldCa').onchange = () => { render(); scopeChanged(); };
   if (!model) $('#ldScope').onchange = scopeChanged;   // a model dataset's form has no "what to load"
   $('#ldCm').onchange = modelChanged; $('#ldSet').oninput = setChanged;
@@ -694,6 +714,7 @@ async function loadDialog(d, caId, keep) {
     if ($('#ldSite').value !== '__add__') { prevSite = $('#ldSite').value; return; }
     const kept = { ca: $('#ldCa').value, site: prevSite, ldLang: $('#ldLang').value, ldCm: $('#ldCm').value, ldSet: $('#ldSet').value };
     ids.forEach(i => { kept[i] = $('#' + i).value; });
+    kept.ldMore = more.filter(x => x.on).map(x => ({ uuid: x.uuid, set: x.set }));
     addSite(kept);
   };
   $('#ldForm').onsubmit = async ev => {
@@ -703,6 +724,8 @@ async function loadDialog(d, caId, keep) {
     const options = { language: $('#ldLang').value, configurable_model: $('#ldCm').value || null, event_type_set: $('#ldCm').value ? $('#ldSet').value.trim() || null : null,
       event_category: $('#ldCategory').value.trim(), existing_event_types: $('#ldExisting').value };
     // a model dataset's load is of its data model: the server sets the scope, and has no roster or window to take
+    const others = $('#ldCm').value ? more.filter(x => x.on).map(x => ({ configurable_model: x.uuid, event_type_set: x.set.trim() || null })) : [];
+    if (others.length) options.more_models = others;
     if (!model) Object.assign(options, { roster_group: $('#ldRoster').value, scope: $('#ldScope').value, since: since || null, until: until || null });
     try {
       const l = await api('/api/datasets/' + d.id + '/loads', { method: 'POST', body: JSON.stringify({ ca_id: $('#ldCa').value, site_id: $('#ldSite').value, options: options }) });

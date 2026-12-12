@@ -963,3 +963,84 @@ def test_a_backup_load_still_gets_its_bundle(env):
     rc, load, seen = _run(env, "plan", FakeMigration(), "planning")
     assert seen["bundle_dir"] == seen["export_dir"] / "bundle"
     assert load["status"] == "planned" and list(load["stages"]) == list(env[1].STAGES)
+
+
+# ---- a load of several configurable models
+class ModelFake(FakeMigration):
+    """One model's migration, as the job's factory builds one per model: it answers with that model's set."""
+    def __init__(self, differences=(), **kw):
+        super().__init__(**kw)
+        self.differences = list(differences)
+
+    def resolve_set(self):
+        o = self.built_with["options"]
+        return {"name": o.get("event_type_set"), "prefix": f"smart-ca-import_{o.get('configurable_model')}", "old": False}
+
+    def push_datamodel(self):
+        self._call("push_datamodel")
+        cm = self.built_with["options"]["configurable_model"]
+        if self.built_with["dry_run"]:
+            self.dry_calls.append(("post_event_type", ({"value": f"{cm}_snare", "display": f"Snare {cm}"},), {}))
+        return {"event_types_created": 2, "event_types_unchanged": 1, "event_category": f"smart_{cm}"}
+
+
+MORE = [{"configurable_model": "def", "event_type_set": "Rangers East", "event_category": "SMART"},
+        {"configurable_model": "ghi", "event_type_set": "Science", "event_category": "mine"}]
+
+
+def _several(env, mode, status, differences=()):
+    store, load_job, ds, site, tmp = env
+    doc = store.get(ds)
+    doc["export"][0]["configurable_models"] = [{"uuid": "abc", "label": "Mobile"}, {"uuid": "def", "label": "Rangers East"}, {"uuid": "ghi", "label": "Research"}]
+    store.update(ds, export=doc["export"])
+    id = _load(store, ds, site, status)
+    store.update_load(id, options={"language": "en", "configurable_model": "abc", "event_type_set": "Mobile", "event_category": "SMART",
+                                   "roster_group": "Rangers", "more_models": MORE})
+    built = []
+
+    def factory(**kw):
+        m = ModelFake(differences=differences if kw["options"]["configurable_model"] == "ghi" else ())
+        built.append(m)
+        return m.build(**kw)
+    load_job.Runner(store, id, mode, work=tmp / "work", migration_factory=factory, check_token=lambda h, t: "ops", clock=Clock(),
+                    env={"LOAD_SOFT_DEADLINE_SECONDS": "100", "LOAD_MAX_CONTINUATIONS": "2"}).run()
+    return store.get_load(id), built
+
+
+def test_a_load_of_several_models_pushes_each_into_its_own_set_and_category(env):
+    load, built = _several(env, "run", "queued")
+    assert load["status"] == "done", load.get("error")
+    assert [m.built_with["options"]["configurable_model"] for m in built] == ["abc", "def", "ghi"]
+    assert [m.built_with["options"]["event_type_set"] for m in built] == ["Mobile", "Rangers East", "Science"]
+    assert [m.built_with["ca_identifier"] for m in built] == ["SMART", "SMART", "mine"]
+    # the first model has the bundle: patrol setup, preflight and the import run once, against it
+    assert built[0].built_with["bundle_dir"] is not None and all(m.built_with["bundle_dir"] is None for m in built[1:])
+    assert all(m.built_with["options"].get("model_only") is True and not m.built_with["options"].get("more_models") for m in built[1:])
+    assert built[0].calls.count("patrol_datamodel") == 1 and "import_patrols" in built[0].calls
+    assert [m.calls for m in built[1:]] == [["push_datamodel"], ["push_datamodel"]]
+    assert load["event_type_set"]["name"] == "Mobile" and load["event_type_set"]["category"] == "smart_abc"
+    assert [(s["configurable_model"], s["label"], s["name"], s["category"]) for s in load["more_event_type_sets"]] == [
+        ("def", "Rangers East", "Rangers East", "smart_def"), ("ghi", "Research", "Science", "smart_ghi")]
+    # the stage's counters are the three pushes added up; the category stays the first model's
+    assert load["stages"]["datamodel"]["metrics"]["event_types_created"] == 6
+    assert load["stages"]["datamodel"]["metrics"]["event_category"] == "smart_abc"
+
+
+def test_a_plan_of_several_models_shows_each_model_and_names_it_on_its_findings(env):
+    differ = [{"value": "ghi_snare", "display": "Snare", "site_only": ["notes"], "smart_only": [], "changed": []}]
+    load, built = _several(env, "plan", "planning", differences=differ)
+    assert load["status"] == "planned", load.get("error")
+    plan = load["plan"]
+    assert plan["event_type_set"]["name"] == "Mobile" and [e["value"] for e in plan["event_types"]["create"]] == ["abc_snare"]
+    assert [(p["configurable_model"], p["label"], p["event_type_set"]["name"]) for p in plan["more_models"]] == [
+        ("def", "Rangers East", "Rangers East"), ("ghi", "Research", "Science")]
+    assert [[e["value"] for e in p["event_types"]["create"]] for p in plan["more_models"]] == [["def_snare"], ["ghi_snare"]]
+    assert [d["value"] for d in plan["more_models"][1]["event_types"]["differ"]] == ["ghi_snare"]
+    overwritten = [f for f in load["findings"] if f["code"] == "event_types_overwritten"]
+    assert len(overwritten) == 1 and overwritten[0]["model"] == "Research"
+
+
+def test_a_load_of_one_model_has_no_other_models_in_its_plan(env):
+    m = FakeMigration()
+    rc, load, seen = _run(env, "plan", m, "planning")
+    assert "more_models" not in load["plan"] and not load.get("more_event_type_sets")

@@ -347,6 +347,25 @@ def _group(**lists) -> dict:
     return out
 
 
+def sum_stats(a: dict, b: dict) -> dict:
+    """The data model stage's counters for a load of several configurable models: the counts added up, and
+    everything else (the first model's event category) as the first has it."""
+    out = dict(a)
+    for k, v in b.items():
+        if type(v) is int and type(out.get(k, 0)) is int:
+            out[k] = out.get(k, 0) + v
+    return out
+
+
+def model_plan(*, datamodel_stats, dry_calls, differences, event_type_set, existing="update") -> dict:
+    """What a plan shows for one of a load's other configurable models: its set, and the event categories
+    and event types its push would write."""
+    plan = build_plan(datamodel_stats=datamodel_stats, dry_calls=dry_calls, pd_changes=[], pd_stats={}, roster_group=None,
+                      patrols=None, ledger_done=set(), counts={}, differences=differences, existing=existing)
+    return {"configurable_model": event_type_set.get("configurable_model"), "label": event_type_set.get("label"),
+            "event_type_set": event_type_set, "event_categories": plan["event_categories"], "event_types": plan["event_types"]}
+
+
 def build_plan(*, datamodel_stats, dry_calls, pd_changes, pd_stats, roster_group, patrols, ledger_done, counts,
                differences=(), existing="update") -> dict:
     """differences: the site's event types that differ from the load's model (see event_types_overwritten);

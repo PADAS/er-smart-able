@@ -225,6 +225,14 @@ class Runner:
                                        load_dir=self.load_dir, host=site["url"],
                                        token=token, options=load["options"], dry_run=dry, attachment_fetcher=self._fetch_attachment,
                                        ca_identifier=load["options"].get("event_category") or ca_identifier(entry.get("ca_id")))
+            # the load's other configurable models: each pushes its event types into its own set and category,
+            # and nothing else of the load reads them (no bundle: patrols are recorded against the first model)
+            others = [(x, self.migration_factory(workers=self.workers, export_dir=export_dir, bundle_dir=None, load_dir=self.load_dir,
+                                                 host=site["url"], token=token, dry_run=dry, attachment_fetcher=None,
+                                                 options={**load["options"], "more_models": None, "model_only": True,
+                                                          "configurable_model": x["configurable_model"], "event_type_set": x.get("event_type_set")},
+                                                 ca_identifier=x.get("event_category") or ca_identifier(entry.get("ca_id"))))
+                      for x in load["options"].get("more_models") or []]
             del token
 
             self._log(f"setup took {self.clock() - self.started:.0f} s")
@@ -238,12 +246,31 @@ class Runner:
             event_set["category"] = dm_stats.get("event_category") or None
             self._update(event_type_set=event_set)
             if dry:
-                differ = getattr(m, "differences", [])
-                for f in (F.event_types_overwritten(differ) if getattr(m, "existing", "update") == "update" else F.event_types_missing_fields(differ),
-                          F.shared_set_changes(datamodel_stats=dm_stats)):
-                    if f:
-                        findings.append(f)
-            self._end(stage, dm_stats)
+                findings += self._datamodel_findings(m, dm_stats)
+            labels = {c.get("uuid"): c.get("label") for c in entry.get("configurable_models") or []}
+            more_plans, more_sets, all_stats = [], [], dm_stats
+            for x, other in others:
+                label = labels.get(x["configurable_model"]) or x["configurable_model"]
+                other_set = dict(other.resolve_set())
+                self._log(f"event type set of {label}: {other_set}")
+                stats = other.push_datamodel()
+                self._log(f"datamodel of {label}: {stats}")
+                other_set.update(category=stats.get("event_category") or None, configurable_model=x["configurable_model"], label=label)
+                more_sets.append(other_set)
+                all_stats = F.sum_stats(all_stats, stats)
+                if dry:
+                    findings += [dict(f, model=label) for f in self._datamodel_findings(other, stats)]
+                    more_plans.append(F.model_plan(datamodel_stats=stats, dry_calls=other.dry_calls, differences=getattr(other, "differences", []),
+                                                   event_type_set=other_set, existing=getattr(other, "existing", "update")))
+            if more_sets:
+                self._update(more_event_type_sets=more_sets)
+
+            def with_models(plan: dict) -> dict:
+                plan["event_type_set"] = event_set
+                if more_plans:
+                    plan["more_models"] = more_plans
+                return plan
+            self._end(stage, all_stats)
 
             if model_only:
                 # event types, their choices and the event category: everything such a load writes
@@ -251,7 +278,7 @@ class Runner:
                     plan = F.build_plan(datamodel_stats=dm_stats, dry_calls=m.dry_calls, pd_changes=[], pd_stats={},
                                         roster_group=None, patrols=None, ledger_done=set(), counts={},
                                         differences=getattr(m, "differences", []), existing=getattr(m, "existing", "update"))
-                    plan["event_type_set"] = event_set
+                    with_models(plan)
                     (self.load_dir / "plan.json").write_text(json.dumps(plan, indent=1))
                     (self.load_dir / "findings.json").write_text(json.dumps(findings, indent=1))
                     self._finish("planned", stage=stage, findings=findings, plan=plan)
@@ -286,7 +313,7 @@ class Runner:
                                         roster_group=load["options"].get("roster_group"), patrols=None,
                                         ledger_done=set(), counts={},
                                         differences=getattr(m, "differences", []), existing=getattr(m, "existing", "update"))
-                    plan["event_type_set"] = event_set
+                    with_models(plan)
                     (self.load_dir / "plan.json").write_text(json.dumps(plan, indent=1))
                     (self.load_dir / "findings.json").write_text(json.dumps(findings, indent=1))
                     self._finish("planned", stage=stage, findings=findings, plan=plan)
@@ -315,7 +342,7 @@ class Runner:
                                     roster_group=load["options"].get("roster_group"), patrols=patrols,
                                     ledger_done=m.ledger_done(), counts=m.counts(),
                                     differences=getattr(m, "differences", []), existing=getattr(m, "existing", "update"))
-                plan["event_type_set"] = event_set
+                with_models(plan)
                 planned_incidents = m.incidents()
                 if planned_incidents:   # only when the area has some: a plan for patrols alone is as it was
                     plan["incidents"] = {"total": len(planned_incidents), "already_done": len(m.incidents_done()),
@@ -339,6 +366,14 @@ class Runner:
                 root.setLevel(old_level)
             if not self.env.get("JOB_KEEP_WORK"):
                 shutil.rmtree(self.work, ignore_errors=True)
+
+    @staticmethod
+    def _datamodel_findings(m, dm_stats: dict) -> list:
+        """A plan's warnings about one model's push: the site's event types that differ from it, and the
+        dropdown options it adds to lists the site already has."""
+        differ = getattr(m, "differences", [])
+        return [f for f in (F.event_types_overwritten(differ) if getattr(m, "existing", "update") == "update" else F.event_types_missing_fields(differ),
+                            F.shared_set_changes(datamodel_stats=dm_stats)) if f]
 
     def _fetch_attachment(self, a: dict):
         """A copy of a file the bundle lists and does not hold, for er-smart-sync to send and remove:

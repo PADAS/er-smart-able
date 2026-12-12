@@ -510,3 +510,36 @@ def test_a_load_made_before_the_choice_reads_as_an_update(client, launches):
     store = app.get_store()
     load = _load(store, _dataset(store), _site(store))   # its options have no existing_event_types: its plan showed updates
     assert c.get(f"/api/loads/{load}").json()["options"]["existing_event_types"] == "update"
+
+
+def test_a_load_takes_other_configurable_models_each_with_its_own_set(client, launches):
+    app, c = client
+    store = app.get_store()
+    models = [{"uuid": "abc", "label": "Mobile"}, {"uuid": "def", "label": "Rangers East"}, {"uuid": "ghi", "label": "Research"}]
+    ds, site = _dataset(store, export=[{**EXPORT[0], "configurable_models": models}]), _site(store)
+    post = lambda **options: c.post(f"/api/datasets/{ds}/loads", json={"ca_id": "ALPHA", "site_id": site, "options": options})
+    r = post(configurable_model="abc", more_models=[{"configurable_model": "def"}, {"configurable_model": "ghi", "event_type_set": " Science ", "event_category": "mine"}])
+    assert r.status_code == 201, r.text
+    o = r.json()["options"]
+    # the first model is the one patrols are recorded against, stored as a load of one model stores it
+    assert o["configurable_model"] == "abc" and o["event_type_set"] == "Mobile" and o["event_category"] == "SMART"
+    assert o["more_models"] == [{"configurable_model": "def", "event_type_set": "Rangers East", "event_category": "SMART"},
+                                {"configurable_model": "ghi", "event_type_set": "Science", "event_category": "mine"}]
+    store.update_load(r.json()["id"], status="done")
+    r = post(configurable_model="abc", more_models=[])
+    assert r.status_code == 201 and "more_models" not in store.get_load(r.json()["id"])["options"]   # as a load of one model
+    store.update_load(r.json()["id"], status="done")
+    for options, code in (
+            (dict(more_models=[{"configurable_model": "def"}]), "more_models_without_model"),
+            (dict(configurable_model="abc", more_models=[{"configurable_model": "abc"}]), "model_repeated"),
+            (dict(configurable_model="abc", more_models=[{"configurable_model": "def"}, {"configurable_model": "def"}]), "model_repeated"),
+            (dict(configurable_model="abc", more_models=[{"configurable_model": "nope"}]), "unknown_model"),
+            (dict(configurable_model="abc", more_models=[{"configurable_model": 7}]), "unknown_model"),
+            (dict(configurable_model="abc", more_models="def"), "more_models_invalid"),
+            (dict(configurable_model="abc", more_models=["def"]), "more_models_invalid"),
+            # two models in one set would be one set of event types: names are compared as sets are keyed
+            (dict(configurable_model="abc", more_models=[{"configurable_model": "def", "event_type_set": " mobile "}]), "event_type_set_repeated"),
+            (dict(configurable_model="abc", more_models=[{"configurable_model": "def", "event_type_set": "x" * 61}]), "event_type_set_invalid"),
+            (dict(configurable_model="abc", more_models=[{"configurable_model": "def", "event_category": "no spaces"}]), "event_category_invalid")):
+        r = post(**options)
+        assert r.status_code == 400 and r.json()["code"] == code, (options, r.text)

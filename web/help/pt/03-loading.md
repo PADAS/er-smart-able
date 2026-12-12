@@ -44,6 +44,7 @@ As áreas de conservação que usam o mesmo modelo de dados compartilham os seus
 
 - **Sem modelo configurável**, cada carga no site grava o mesmo grupo de tipos de evento e de listas de opções.
 - **Com um modelo configurável**, as cargas com o mesmo nome de **grupo de tipos de evento** compartilham um só grupo. O nome é o do modelo configurável, a menos que você o altere. Dê outro nome para manter os tipos de evento de um modelo à parte dos de outro modelo com o mesmo nome. Dê um mesmo nome a dois modelos para reuni-los.
+- **Com vários modelos configuráveis** em uma carga, escolha o primeiro e marque os outros em **Outros modelos configuráveis para carregar**. Cada modelo recebe seu próprio grupo de tipos de evento e sua própria categoria de eventos, e o plano mostra os tipos de evento de cada modelo sob o nome do seu grupo. As patrulhas e os incidentes são registrados com os tipos de evento do primeiro modelo. Dentro de uma carga, cada modelo precisa de um nome de grupo próprio.
 
 Uma carga só acrescenta a um grupo. Ela cria os tipos de evento e as opções de lista que faltam no site. O que ela faz com os que o site já tem depende da sua escolha (veja « Alterações feitas no site » abaixo). Nunca desativa uma opção nem um tipo de evento, e nunca move um tipo de evento para outra categoria. Por isso uma opção ou um tipo de evento removido do SMART continua ativo no site até que um administrador o desative ali.
 
@@ -79,7 +80,7 @@ Uma carga posterior no mesmo site pode ampliar o intervalo ou acrescentar as pat
 
 Uma carga de um conjunto de dados **Só o modelo de dados** tem uma única etapa, **Tipos de evento**. Ela cria os tipos de evento, suas opções de lista suspensa e a categoria de eventos, e nada mais: nada de tipos de patrulha, campos universais de patrulha, guarda-parques, escala ou patrulhas. A janela de carga não pergunta o que carregar, nem o grupo de guarda-parques nem as datas.
 
-- Cada modelo configurável é uma carga à parte, como em um backup. Seis modelos são seis cargas, cada uma em seu próprio grupo de tipos de evento.
+- Uma carga pode usar vários modelos configuráveis: escolha um e marque os outros em **Outros modelos configuráveis para carregar**. Seis modelos podem ser uma só carga, cada um em seu próprio grupo de tipos de evento.
 - Nada nos seus arquivos é alterado no caminho: os tipos de evento são criados a partir deles exatamente como você os enviou.
 - Um backup completo ou uma exportação de Área de Conservação da mesma área, enviada depois, é um **novo conjunto de dados**. A carga dele no mesmo site encontra os mesmos tipos de evento, desde que o nome do **grupo de tipos de evento** e a categoria de eventos fiquem como estão. Com **Deixá-los como estão** ela os mantém e cria só o que falta; o plano dela lista os que diferem. Se alguém der a uma das duas cargas outro nome de grupo ou outra categoria, o plano mostra os tipos de evento como novos: é o sinal para parar e conferir.
 
