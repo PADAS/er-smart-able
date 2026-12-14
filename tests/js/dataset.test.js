@@ -335,7 +335,7 @@ const SITES = [{ id: 's1', name: 'phinney', url: 'p.pamdas.org' }];
 test('the load form of a model dataset has no scope, roster group or date window, and keeps the rest', () => {
   const h = P.loadFormBody(md, SITES);
   for (const id of ['ldScope', 'ldRoster', 'ldSince', 'ldUntil', 'ldWindow']) assert.doesNotMatch(h, new RegExp('id="' + id + '"'), id);
-  for (const id of ['ldSite', 'ldLang', 'ldCm', 'ldSet', 'ldCategory', 'ldExisting']) assert.match(h, new RegExp('id="' + id + '"'), id);
+  for (const id of ['ldSite', 'ldLang', 'ldModels', 'ldModelList', 'ldHistory', 'ldCategory', 'ldExisting']) assert.match(h, new RegExp('id="' + id + '"'), id);
   assert.match(h, /<input type="hidden" id="ldCa" value="DEMO">/); assert.doesNotMatch(h, /0 patrols/);
   assert.match(h, /This load creates event types and their choices\. The dataset has no patrols\./);
   assert.match(h, /<p id="ldLangHint" class="tiny wide">Choose the language the site should show\. A later full export should be loaded with the same one\.<\/p>/);
@@ -345,7 +345,7 @@ test('the load form of a model dataset has no scope, roster group or date window
 });
 test('the load form of a backup dataset is as it was: area, scope, roster group and window, and no model words', () => {
   const h = P.loadFormBody(d, SITES);
-  for (const id of ['ldCa', 'ldSite', 'ldLang', 'ldCm', 'ldSet', 'ldRoster', 'ldCategory', 'ldExisting', 'ldScope', 'ldSince', 'ldUntil', 'ldWindow']) assert.match(h, new RegExp('id="' + id + '"'), id);
+  for (const id of ['ldCa', 'ldSite', 'ldLang', 'ldModels', 'ldModelList', 'ldHistory', 'ldRoster', 'ldCategory', 'ldExisting', 'ldScope', 'ldSince', 'ldUntil', 'ldWindow']) assert.match(h, new RegExp('id="' + id + '"'), id);
   assert.match(h, /<select id="ldCa"><option value="ALPHA">Albay \(1,527 patrols\)<\/option>/); assert.match(h, /<select id="ldLang"><\/select>/);
   assert.doesNotMatch(h, /ldLangHint|creates event types and their choices|type="hidden"/);
 });

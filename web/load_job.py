@@ -250,16 +250,17 @@ class Runner:
             labels = {c.get("uuid"): c.get("label") for c in entry.get("configurable_models") or []}
             more_plans, more_sets, all_stats = [], [], dm_stats
             for x, other in others:
-                label = labels.get(x["configurable_model"]) or x["configurable_model"]
+                # no configurable model: the whole data model, which has no name of its own (the pages give it one)
+                label = (labels.get(x["configurable_model"]) or x["configurable_model"]) if x["configurable_model"] else None
                 other_set = dict(other.resolve_set())
-                self._log(f"event type set of {label}: {other_set}")
+                self._log(f"event type set of {label or 'the whole data model'}: {other_set}")
                 stats = other.push_datamodel()
-                self._log(f"datamodel of {label}: {stats}")
+                self._log(f"datamodel of {label or 'the whole data model'}: {stats}")
                 other_set.update(category=stats.get("event_category") or None, configurable_model=x["configurable_model"], label=label)
                 more_sets.append(other_set)
                 all_stats = F.sum_stats(all_stats, stats)
                 if dry:
-                    findings += [dict(f, model=label) for f in self._datamodel_findings(other, stats)]
+                    findings += [dict(f, **({"model": label} if label else {"whole_model": True})) for f in self._datamodel_findings(other, stats)]
                     more_plans.append(F.model_plan(datamodel_stats=stats, dry_calls=other.dry_calls, differences=getattr(other, "differences", []),
                                                    event_type_set=other_set, existing=getattr(other, "existing", "update")))
             if more_sets:

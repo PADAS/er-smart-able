@@ -270,3 +270,16 @@ test('a load of several models names its other sets, and a finding names the mod
   assert.match(P.renderFinding({ ...f, model: 'Research <i>' }), /Research &lt;i&gt;/);
   assert.doesNotMatch(P.renderFinding(f), /undefined/);
 });
+test('the base data model beside configurable models is named in the plan, the load\'s facts and its findings', () => {
+  const part = (name, value) => ({ event_type_set: { name }, event_categories: { create: [], update: [] }, event_types: { create: [{ value, label: 'Snare' }], update: [] } });
+  // first in the load, and as one of its other models
+  assert.match(P.renderPlan({ ...part(null, 'a_snare'), more_models: [part('Mobile', 'b_snare')] }, true), /<b>Base data model<\/b>[\s\S]*a_snare[\s\S]*Event type set Mobile[\s\S]*b_snare/);
+  assert.match(P.renderPlan({ ...part('Mobile', 'a_snare'), more_models: [{ ...part(null, 'b_snare'), label: null, configurable_model: null }] }, true), /Event type set Mobile[\s\S]*<b>Base data model<\/b>[\s\S]*b_snare/);
+  const first = P.loadFacts({ options: { configurable_model: null, event_type_set: null, more_models: [{ configurable_model: 'u2', event_type_set: 'Science' }] } });
+  assert.ok(first.includes('the base data model') && first.includes('and event type sets Science'), first.join(' | '));
+  const other = P.loadFacts({ options: { configurable_model: 'u1', event_type_set: 'Mobile', more_models: [{ configurable_model: null, event_type_set: null }] } });
+  assert.ok(other.includes('and the base data model') && !other.some(x => /and event type sets/.test(x)), other.join(' | '));
+  assert.ok(!P.loadFacts({ options: { configurable_model: null } }).includes('the base data model'), 'a load of the base data model alone reads as before');
+  const f = { code: 'event_types_overwritten', severity: 'warning', stage: 'datamodel', title: 'W' };
+  assert.match(P.renderFinding({ ...f, whole_model: true }), / · Base data model/);
+});

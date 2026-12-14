@@ -670,27 +670,30 @@ def create_load(id: str, req: LoadCreate, user=Depends(current_user)):
     if (req.options.get("event_type_set") or "").strip() and not cm:
         raise ApiError(400, "set_without_model", "Only a load with a configurable model has an event type set")
     set_name, category = _model_set(entry, cm, req.options.get("event_type_set"), req.options.get("event_category"))
-    # the other configurable models of the load: each one's event types go into a set and a category of its own.
-    # The model above is the one the patrols and incidents are recorded against.
+    # the other models of the load: each one's event types go into a set and a category of its own. The model
+    # above is the one the patrols and incidents are recorded against. An entry with no configurable model
+    # is the whole data model, which a load takes beside its configurable models, once.
     more = req.options.get("more_models")
     if more is None:
         more = []
     if not isinstance(more, list) or not all(isinstance(x, dict) for x in more) or len(more) > len(models):
-        raise ApiError(400, "more_models_invalid", "The other configurable models must be a list of models of this conservation area")
-    if more and not cm:
-        raise ApiError(400, "more_models_without_model", "Choose the first configurable model before adding others")
+        raise ApiError(400, "more_models_invalid", "The other models must be a list of models of this conservation area")
     more_models, seen_models, seen_sets = [], {cm}, {set_key(set_name)} if set_name else set()
     for x in more:
         other = x.get("configurable_model")
-        if not isinstance(other, str) or other not in models:
+        if other is not None and (not isinstance(other, str) or other not in models):
             raise ApiError(400, "unknown_model", "Unknown configurable model")
         if other in seen_models:
-            raise ApiError(400, "model_repeated", "A load takes each configurable model once")
+            raise ApiError(400, "model_repeated", "A load takes each model once")
+        if other is None and x.get("event_type_set") is not None and (not isinstance(x["event_type_set"], str) or x["event_type_set"].strip()):
+            raise ApiError(400, "set_without_model", "Only a load with a configurable model has an event type set")
         other_set, other_category = _model_set(entry, other, x.get("event_type_set"), x.get("event_category"))
-        if set_key(other_set) in seen_sets:
+        if other_set and set_key(other_set) in seen_sets:
             raise ApiError(400, "event_type_set_repeated", "Each configurable model of a load needs an event type set name of its own",
                            name=other_set)
-        seen_models.add(other); seen_sets.add(set_key(other_set))
+        seen_models.add(other)
+        if other_set:
+            seen_sets.add(set_key(other_set))
         more_models.append({"configurable_model": other, "event_type_set": other_set, "event_category": other_category})
     # event types and dropdown options the site already has: left as they are, unless the load is to update them from SMART
     existing = req.options.get("existing_event_types")
