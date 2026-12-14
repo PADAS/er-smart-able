@@ -246,3 +246,55 @@ Branch `feat/route-history-by-model` from `main`. Python tests: `.venv/bin/pytho
 - [ ] **Step 2: Bump the pin**, install that er-smart-sync into the separate environment, run `tests/test_load_e2e.py` there and the full Python and JavaScript suites. Expected: pass.
 - [ ] **Step 3: Grep the whole branch diff** for partner and site names. Expected: no match.
 - [ ] **Step 4: Commit** "The load job uses er-smart-sync <version>; history by model end to end".
+
+---
+
+# Addendum (2026-12-14): choosing what history to load
+
+Spec section "Choosing what history to load". Tasks A1 to A4 and B1 are done; these tasks come next, and B2 to B6 are revised below.
+
+### Task A5: Left-out models and categories in the routes (er-smart-sync)
+
+**Files:** `src/er_smart_sync/event_type_routes.py`, `src/er_smart_sync/preflight.py`, tests of both.
+
+**Interfaces (produces):**
+- `EventTypeSet(model, prefix, skip_categories: frozenset = frozenset())`: category hkeys whose history is not loaded into this set.
+- `LEFT_OUT = "left_out"`; `route(pairs, sets, per_set, skip_models=())` gives `Route(None, set_index, LEFT_OUT)` for a pair whose destination category is skipped, and `Route(None, -1, LEFT_OUT)` for a pair whose model is in `skip_models`. A skipped model is not treated as no model.
+- `run_preflight(..., skip_models=())`; `PreflightContext.skip_models`.
+- `routing["sets"][i]["left_out"]`, `routing["left_out"]` (total), `routing["left_out_models"]: [{"model", "observations"}]`. A left-out observation is not in `without_route` and raises no finding.
+
+Tests: a skipped model's pair is left out even when another set has the category; a skipped category leaves out marked and unmarked observations bound for it and nothing else; counts; no blocking finding for a category whose only observations are left out.
+
+### Task A6: The import leaves out what was not chosen (er-smart-sync)
+
+**Files:** `src/er_smart_sync/smart_to_er_patrols.py`, `src/er_smart_sync/patrol_import.py`, `src/er_smart_sync/cli.py`, docs, changelog; their tests.
+
+**Interfaces (produces):**
+- `WaypointPlan.left_out: list` (observation uuids), not in `unmapped`; a waypoint whose every observation is left out builds no events and no parent.
+- `ImportOptions.skip_models: tuple = ()`, `ImportOptions.skip_patrols_without_observations: bool = False`.
+- `patrol_import.left_out_patrols(bundle, routes, skip_without_observations) -> set` of patrol uuids: every observation left out, or no observation at all with the flag. `left_out_incidents(bundle, routes) -> set` likewise. `run_import` removes both from its selection and counts `patrols_left_out`, `incidents_left_out`, `observations_left_out`.
+- CLI: `--skip-model CM_UUID`, `--skip-category [CM_UUID=]HKEY` (both repeatable), `--skip-patrols-without-observations`; they need `--event-type-set`.
+
+Tests: a patrol whose observations are all left out is not created and its track is not posted; a patrol with one loaded observation is created with that event only; a patrol with no observations follows the flag; an incident likewise; counts; a rerun writes nothing.
+
+### Task B1b: The export counts history by model and category (smart-able)
+
+**Files:** `export/bundle.py` (or the module that writes the export entry), `web/job.py` where the dataset's export entry is built; tests.
+
+**Produces:** in each export entry, `history`: `{"observations": [[model uuid or null, category hkey, patrol observations, incident observations], ...], "patrols": {"total": n, "without_observations": n}}`, written to `<ca>/history.json` beside the bundle and copied into the entry.
+
+### Revised B2 (options)
+
+`options.history == "by_model"` is accepted with one or more models when at least one is a configurable model and the scope loads history. With it: `options.skip_categories: [hkey]` for the first model and `skip_categories` in each `more_models` entry (lists of strings, each a category of that model; error `skip_categories_invalid`), and `options.patrols_without_observations: bool` (default true). Without `by_model` these are refused (`history_invalid`).
+
+### Revised B3 (load job)
+
+Passes `EventTypeSet(model, prefix, skip_categories)` per model, `skip_models` = the conservation area's configurable models that are not in the load, and `skip_patrols_without_observations`. The plan's patrol and incident counts leave out the left-out ones and say how many (`plan.routing.left_out`, `left_out_models` with labels, `patrols_left_out`, `incidents_left_out`).
+
+### Revised B4 (dialog)
+
+The history choice is shown whenever a configurable model is ticked and the load takes history. With "The model each observation belongs to": under each ticked model a disclosure "History: N of M categories" opens a list of the model's categories, each with a checkbox (ticked), the event type's name and the observation count the export's `history` gives by the routing rule (a small pure function in `pages.js`, tested apart); "All" and "None" buttons; and a last box "Patrols with no observations (n)". Unticked models show the observations they leave out.
+
+### Revised B5, B6
+
+As planned, plus the left-out rows in the routing table, help text for the choices, and an end-to-end plan that leaves out a model, a category and the patrols with no observations.

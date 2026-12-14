@@ -53,12 +53,41 @@ A waypoint whose model is not in the load is treated as having no model (rules
 
 ## Non-goals
 
-- Leaving out chosen categories of a model.
 - Moving events a previous load already created. The ledger marks them done;
   a later load with other models does not re-route them.
 - Using the model for anything but the event type: patrol types, subjects and
   tracks are unchanged.
 - Recognising events that another integration wrote to the site.
+
+## Choosing what history to load (added 2026-12-14)
+
+Routing decides which event type an observation becomes. The user also chooses
+which history is loaded at all. The two choices are separate, with one
+dependency: a model's history needs that model's event types on the site.
+
+- **A model's box** means its event types are on the site after the load, as
+  today. Unticking a model leaves out the observations whose waypoint names
+  it: they are not routed elsewhere.
+- **A category's box, under a ticked model,** means the history that would
+  become that model's event type for the category is loaded. Unticking it
+  leaves that history out and still creates the event type. Every category of
+  a ticked model is ticked by default.
+- **An observation is loaded only when its destination is ticked.** The
+  destination is what the rule above gives: a model's set and a category.
+- **A patrol follows its observations.** A patrol with observations, all of
+  them left out by these choices, is not loaded, nor is its track. In the data
+  seen so far no patrol mixes models. An independent incident is treated the
+  same way.
+- **Patrols with no observations** belong to no model and have a box of their
+  own, ticked by default.
+- A waypoint that names a model the dataset does not know (deleted in SMART)
+  counts as naming none, with the warning described below.
+- The dialog shows, beside each category, the event type it maps to and how
+  many observations would go there, from counts the export writes. The plan
+  shows what the site says, and how many observations and patrols each choice
+  leaves out.
+- These choices exist only with "The model each observation belongs to". That
+  option is offered whenever a configurable model is ticked, one included.
 
 ## Approach
 
