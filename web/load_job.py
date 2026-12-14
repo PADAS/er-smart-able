@@ -322,10 +322,31 @@ class Runner:
                 self._finish("needs_attention" if F.has_blocking(findings) else "done", stage=stage, findings=findings)
                 return 0
 
+            # history by model: each observation goes to the event types of the model it belongs to, across the
+            # sets the pushes above wrote, and the load leaves out what its owner chose not to take
+            by_model = load["options"].get("history") == "by_model"
+            if by_model:
+                o = load["options"]
+                sets = [{"model": o.get("configurable_model"), "prefix": event_set["prefix"], "skip_categories": list(o.get("skip_categories") or [])}]
+                sets += [{"model": x["configurable_model"], "prefix": s["prefix"], "skip_categories": list(x.get("skip_categories") or [])}
+                         for (x, _), s in zip(others, more_sets)]
+                taken = {s["model"] for s in sets}
+                m.route_history(sets=sets, skip_models=[u for u in labels if u not in taken],
+                                patrols_without_observations=o.get("patrols_without_observations") is not False,
+                                # a plan wrote nothing: preflight is shown the event types every push would create
+                                planned_event_types=F.planned_event_types(list(m.dry_calls) + [c for _, other in others for c in other.dry_calls])
+                                if dry else None)
+                if not m.waypoint_models():
+                    findings.append(F.export_without_waypoint_models())
+
             stage = "preflight"
             self._begin(stage, findings=findings)
             report = m.preflight()
-            pre = F.from_preflight(report)
+            routing = F.label_routing(report.get("routing"), labels) if by_model else None
+            if routing:
+                self._update(routing=routing)
+                self._log(f"routing: {routing}")
+            pre = F.from_preflight(F.name_models(report, labels) if by_model else report)
             # a plan wrote nothing, so what stages 1-2 create is reported missing; the run preflights again
             findings += F.plan_mode_adjust(pre) if dry else pre
             self._log(f"preflight: {len(report.get('blocking') or [])} blocking, {len(report.get('warnings') or [])} warning(s)")
@@ -343,6 +364,8 @@ class Runner:
                                     roster_group=load["options"].get("roster_group"), patrols=patrols,
                                     ledger_done=m.ledger_done(), counts=m.counts(),
                                     differences=getattr(m, "differences", []), existing=getattr(m, "existing", "update"))
+                if routing:
+                    plan["routing"] = routing
                 with_models(plan)
                 planned_incidents = m.incidents()
                 if planned_incidents:   # only when the area has some: a plan for patrols alone is as it was
@@ -727,15 +750,48 @@ class ErSmartSyncMigration:
             self._plans = build_subjects(self.bundle)
         return self._plans
 
+    def route_history(self, *, sets: list, skip_models: list, patrols_without_observations: bool, planned_event_types=None):
+        """History by model: record each observation against the event types of the model it belongs to.
+        sets: every model of the load as {"model": configurable model uuid or None for the base data
+        model, "prefix": its event types' prefix, "skip_categories": the categories whose history is not
+        loaded}; skip_models: the area's models the load does not take, whose observations are left out;
+        planned_event_types: in a plan, the event types the pushes would create."""
+        self._routing = {"sets": sets, "skip_models": list(skip_models), "skip_empty": not patrols_without_observations,
+                         "planned": planned_event_types}
+
+    def waypoint_models(self) -> bool:
+        """Whether the export could name the configurable model of a waypoint (an older one has no such count)."""
+        self._needs_bundle()
+        return "waypoints_with_model" in (self.bundle.manifest.counts or {})
+
+    def _route_options(self) -> dict:
+        """The routing as er-smart-sync takes it, for preflight and for the import alike; the one prefix without."""
+        r = getattr(self, "_routing", None)
+        if not r:
+            return {"event_type_prefix": self.event_type_prefix}
+        from er_smart_sync.event_type_routes import EventTypeSet
+        return {"event_type_sets": tuple(EventTypeSet(x["model"], x["prefix"], frozenset(x.get("skip_categories") or ())) for x in r["sets"]),
+                "skip_models": tuple(r["skip_models"])}
+
     def preflight(self) -> dict:
         self._needs_bundle()
         from er_smart_sync.preflight import ALL_CHECKS, check_observers, render_json, run_preflight
         # a plan's site has none of the subjects setup will create, so its observers check runs apart, after setup
         checks = [c for c in ALL_CHECKS if c is not check_observers] if self.dry else None
-        report = run_preflight(self.api, self._window_bundle(), timezone=self.bundle.manifest.timezone.get("name"),
-                               event_type_prefix=self.event_type_prefix, event_type_version="v2", checks=checks)
+        routing = getattr(self, "_routing", None)
+        api = PlannedEventTypes(self.api, routing["planned"]) if routing and routing.get("planned") else self.api
+        report = run_preflight(api, self._window_bundle(), timezone=self.bundle.manifest.timezone.get("name"),
+                               event_type_version="v2", checks=checks, **self._route_options())
         self._report = report
         out = json.loads(render_json(report))
+        if routing:
+            # what the choice of history leaves out whole: a patrol or an incident none of whose observations is
+            # loaded, and, when asked, the patrols with no observation. The plan and the import leave them out.
+            from er_smart_sync import patrol_import
+            seen = self._window_bundle()
+            self._gone = patrol_import.left_out_patrols(seen, report.event_type_routes, routing["skip_empty"])
+            self._gone_incidents = patrol_import.left_out_incidents(seen, report.event_type_routes)
+            out.setdefault("routing", {}).update(patrols_left_out=len(self._gone), incidents_left_out=len(self._gone_incidents))
         if self.dry:
             for f in self._observers_after_setup():
                 out["blocking" if f.get("level") == "blocking" else "warnings"].append(f)
@@ -772,6 +828,30 @@ class ErSmartSyncMigration:
             self._selection = self._select()
         return self._selection
 
+    def _loaded(self) -> list:
+        """The window's patrols without those the choice of history leaves out (known once preflight has run)."""
+        gone = getattr(self, "_gone", None)
+        return [p for p in self._selected() if p["uuid"] not in gone] if gone else self._selected()
+
+    def _loaded_incidents(self) -> list:
+        gone = getattr(self, "_gone_incidents", None)
+        return [w for w in self._selected_incidents() if w["uuid"] not in gone] if gone else self._selected_incidents()
+
+    def _loaded_observations(self, waypoints) -> int:
+        """How many of these waypoints' observations the load takes: all of them, unless history is routed and some are left out."""
+        routes = getattr(getattr(self, "_report", None), "event_type_routes", None) or {}
+        if not routes:
+            return sum(len(g.get("observations") or []) for w in waypoints for g in w.get("observation_groups") or [])
+        from er_smart_sync.event_type_routes import norm_model
+        n = 0
+        for w in waypoints:
+            model = norm_model(w.get("configurable_model_uuid"))
+            for g in w.get("observation_groups") or []:
+                for o in g.get("observations") or []:
+                    r = routes.get((model, o.get("category_hkey")))
+                    n += not (r is not None and r.left_out)
+        return n
+
     def _select(self) -> list:
         """What this load imports: nothing for a data-model-only load, else the window's patrols."""
         if self.options.get("scope") == "datamodel":
@@ -792,7 +872,7 @@ class ErSmartSyncMigration:
 
     def incidents(self) -> list:
         self._needs_bundle()
-        return [{"uuid": w["uuid"], "id": w.get("id")} for w in self._selected_incidents()]
+        return [{"uuid": w["uuid"], "id": w.get("id")} for w in self._loaded_incidents()]
 
     def ca_uuid(self) -> str:
         self._needs_bundle()
@@ -801,7 +881,7 @@ class ErSmartSyncMigration:
     def incidents_done(self) -> set:
         self._needs_bundle()
         done = self.ledger.incidents_done()
-        return {w["uuid"] for w in self._selected_incidents() if w["uuid"] in done}
+        return {w["uuid"] for w in self._loaded_incidents() if w["uuid"] in done}
 
     def _window_bundle(self):
         """The bundle as the import will see it: only the window's patrols and incidents.
@@ -816,35 +896,35 @@ class ErSmartSyncMigration:
 
     def patrols(self) -> list:
         self._needs_bundle()
-        return [{"uuid": p["uuid"], "id": p.get("id"), "start_date": p.get("start_date")} for p in self._selected()]
+        return [{"uuid": p["uuid"], "id": p.get("id"), "start_date": p.get("start_date")} for p in self._loaded()]
 
     def counts(self) -> dict:
         self._needs_bundle()
         w = self._window()
-        if not (w["since"] or w["until"]):
+        if not (w["since"] or w["until"]) and not getattr(self, "_routing", None):
             return dict(self.bundle.manifest.counts)
-        selected = {p["uuid"] for p in self._selected()}
-        obs = sum(len(g.get("observations") or []) for p in self.bundle.patrols if p["uuid"] in selected
-                  for leg in p["legs"] for wp in leg.get("waypoints") or [] for g in wp.get("observation_groups") or [])
+        selected = {p["uuid"] for p in self._loaded()}
+        obs = self._loaded_observations(wp for p in self.bundle.patrols if p["uuid"] in selected
+                                        for leg in p["legs"] for wp in leg.get("waypoints") or [])
         points = sum(self.bundle.tracks.points(u) for u in selected)   # from the bundle's index: no track is read to count
-        inc = self._selected_incidents()
-        return {"observations": obs, "track_points": points, "incidents": len(inc),
-                "incident_observations": sum(len(g.get("observations") or []) for w in inc for g in w.get("observation_groups") or [])}
+        inc = self._loaded_incidents()
+        return {"observations": obs, "track_points": points, "incidents": len(inc), "incident_observations": self._loaded_observations(inc)}
 
     def ledger_done(self) -> set:
         self._needs_bundle()
         from er_smart_sync.import_ledger import STAGES   # the library's own list, so a stage it adds (0.15.0: locations) counts here too
         done = set(STAGES)
-        return {p["uuid"] for p in self._selected() if done <= self.ledger.stages(p["uuid"])}
+        return {p["uuid"] for p in self._loaded() if done <= self.ledger.stages(p["uuid"])}
 
     def import_patrols(self, progress, stop) -> dict:
         self._needs_bundle()
         from importlib.metadata import version as pkg_version
         from er_smart_sync import patrol_import
         workers = 1 if self.dry else self.workers   # a plan's writes read in order
-        opts = patrol_import.ImportOptions(event_type_prefix=self.event_type_prefix, event_type_version="v2",
-                                           timezone=self.bundle.manifest.timezone.get("name"), workers=workers,
-                                           **self._window())
+        routing = getattr(self, "_routing", None)
+        opts = patrol_import.ImportOptions(event_type_version="v2", timezone=self.bundle.manifest.timezone.get("name"), workers=workers,
+                                           skip_patrols_without_observations=bool(routing and routing["skip_empty"]),
+                                           **self._route_options(), **self._window())
         extra = {"api_factory": self.api_factory} if workers > 1 else {}
         result = patrol_import.run_import(self.api, self.bundle, endpoint=self.endpoint, ledger=self.ledger, opts=opts,
                                           ns=self.ns, importer_version=pkg_version("er-smart-sync"),
@@ -852,6 +932,32 @@ class ErSmartSyncMigration:
         return {"imported": list(result.imported), "failed": dict(result.failed), "stopped_early": result.stopped_early,
                 "counts": dict(result.counts), "incidents_imported": list(result.incidents_imported),
                 "incidents_failed": dict(result.incidents_failed)}
+
+
+class PlannedEventTypes:
+    """A site's API as a plan's preflight reads it: the event types the site has, and those the plan's
+    pushes would create. A plan writes nothing, so without this a check that routes observations across
+    the load's event type sets would find none of them. Everything else is the site's own."""
+
+    def __init__(self, api, planned: list):
+        self._api = api
+        self._planned = {str(e["value"]).lower(): e for e in planned or [] if e.get("value")}
+
+    def __getattr__(self, name):
+        return getattr(self._api, name)
+
+    def list_event_types(self, version: str = "v2") -> list:
+        on_site = list(self._api.list_event_types(version))
+        have = {str(e.get("value") or "").lower() for e in on_site}
+        return on_site + [{k: v for k, v in e.items() if k != "schema" and v is not None} for k, e in self._planned.items() if k not in have]
+
+    def event_type_schema(self, value: str, version: str = "v2"):
+        planned = self._planned.get(str(value).lower())
+        if planned is None:
+            return self._api.event_type_schema(value, version)
+        schema = planned.get("schema")
+        schema = schema.get("json", schema) if isinstance(schema, dict) else None
+        return schema if isinstance(schema, dict) else None
 
 
 def make_migration(**kw):

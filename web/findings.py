@@ -87,7 +87,8 @@ def finding(stage, code, severity, title, detail="", fix="", patrols=(), values=
 _CHECKLIST_PLAIN = ("roster_group", "enable_patrol_schemas", "permission_patrol_types", "permission_segment_schema",
                     "permission_subjects", "permission_patrol_config", "patrol_type_icons", "station_names")
 _PREFLIGHT_COUNTED = ("language", "time_coverage", "feature_flag", "permissions", "patrol_types", "segment_schema",
-                      "choices", "subjects", "teams", "collection_type", "observers", "bundle_warnings")
+                      "choices", "subjects", "teams", "collection_type", "observers", "bundle_warnings",
+                      "observations_without_route", "observations_of_unloaded_model")
 _EVENT_TYPE_VARIANTS = (("have no active event type", "unmatched"), ("match more than one event type", "ambiguous"),
                         ("map to an inactive event type", "inactive"), ("exist only as configurable", "variants"),
                         ("go to the widest one", "widest"))
@@ -103,7 +104,8 @@ FINDING_KEYS = frozenset(
     + ["preflight.inactive_members.retired", "preflight.inactive_members.stranded"]
     + [f"preflight.event_types.{v}" for _, v in _EVENT_TYPE_VARIANTS]
     + ["import.patrols_failed", "import.incidents_failed", "datamodel.site_token_rejected", "datamodel.shared_set_changes",
-       "datamodel.event_types_overwritten", "datamodel.event_types_missing_fields"])
+       "datamodel.event_types_overwritten", "datamodel.event_types_missing_fields",
+       "datamodel.export_without_waypoint_models"])
 
 
 def _count(f: dict) -> int:
@@ -267,6 +269,54 @@ def from_failed_incidents(failed: dict, ids: dict) -> list:
                     detail="\n".join(lines), fix="Read each error; fix the site if it names a missing subject or event type, "
                     "then press Continue. Only these incidents are retried.",
                     key="import.incidents_failed", params={"count": n})]
+
+
+def export_without_waypoint_models() -> dict:
+    """A load that routes history by model, from an export made before waypoints named their model:
+    nothing says which model recorded an observation, so only its category can."""
+    return finding("datamodel", "export_without_waypoint_models", "warning",
+                   "This dataset's export does not say which configurable model recorded each waypoint",
+                   detail="It was extracted before smart-able kept that. Each observation goes to the only chosen model that has its "
+                          "category, and otherwise to the base data model.",
+                   fix="Extract the dataset again to route observations by the model that recorded them (SMART 8 records it).",
+                   key="datamodel.export_without_waypoint_models")
+
+
+def _model_key(uuid) -> str:
+    return str(uuid or "").replace("-", "").lower()
+
+
+def planned_event_types(dry_calls) -> list:
+    """The event types a plan's pushes would create, as the site would list them: a plan writes nothing,
+    so a check that reads the site's event types is shown these beside them."""
+    out = []
+    for name, args, kwargs in dry_calls:
+        if name != "post_event_type":
+            continue
+        payload = args[0] if args else kwargs.get("data") or kwargs.get("event_type") or {}
+        if payload.get("value"):
+            out.append({"value": payload["value"], "display": payload.get("display"), "is_active": payload.get("is_active", True),
+                        "category": payload.get("category"), "geometry_type": payload.get("geometry_type"), "schema": payload.get("schema")})
+    return out
+
+
+def label_routing(routing, labels: dict):
+    """A preflight report's routing with each model named: {uuid: label} are the area's configurable
+    models. The base data model has no name of its own (the pages give it one)."""
+    if not routing:
+        return None
+    names = {_model_key(u): l for u, l in labels.items()}
+    name = lambda row: {**row, "label": names.get(_model_key(row.get("model"))) if row.get("model") else None}
+    return {**routing, **{k: [name(r) for r in routing.get(k) or []] for k in ("sets", "left_out_models", "unloaded_models")}}
+
+
+def name_models(report: dict, labels: dict) -> dict:
+    """The report with the models its routing findings list by uuid named instead."""
+    names = {_model_key(u): l for u, l in labels.items() if l}
+    for f in list(report.get("blocking") or []) + list(report.get("warnings") or []):
+        if f.get("code") == "observations_of_unloaded_model":
+            f["examples"] = [next((e.replace(k, n, 1) for k, n in names.items() if e.startswith(k + ":")), e) for e in f.get("examples") or []]
+    return report
 
 
 def token_rejected(detail: str) -> dict:
