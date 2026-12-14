@@ -91,7 +91,8 @@ def history_summary(bundle_dir: Path, manifest: dict, dmj: dict) -> dict:
     return {"waypoint_models": "waypoints_with_model" in (manifest.get("counts") or {}),
             "models": [{"uuid": c.get("uuid"), "categories": sorted(node_categories(c.get("nodes")))} for c in dmj.get("configurable_models", [])],
             "labels": {h: labels.get(h) or h for h in sorted(observed)},
-            "observations": [[m, h, n] for (m, h), n in sorted(obs.items(), key=lambda kv: (kv[0][0] or "", kv[0][1]))],
+            # rows as maps: Firestore takes no list straight inside a list
+            "observations": [{"model": m, "category": h, "n": n} for (m, h), n in sorted(obs.items(), key=lambda kv: (kv[0][0] or "", kv[0][1]))],
             "patrols": {"total": total, "without_observations": bare}}
 
 

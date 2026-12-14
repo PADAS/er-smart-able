@@ -769,7 +769,10 @@ class ErSmartSyncMigration:
         r = getattr(self, "_routing", None)
         if not r:
             return {"event_type_prefix": self.event_type_prefix}
-        from er_smart_sync.event_type_routes import EventTypeSet
+        try:
+            from er_smart_sync.event_type_routes import EventTypeSet
+        except ImportError as e:   # an er-smart-sync from before it routed history
+            raise RuntimeError("History by model needs a newer er-smart-sync than this service has. Record the patrols and incidents against one model, or ask for the service to be updated.") from e
         return {"event_type_sets": tuple(EventTypeSet(x["model"], x["prefix"], frozenset(x.get("skip_categories") or ())) for x in r["sets"]),
                 "skip_models": tuple(r["skip_models"])}
 
@@ -922,9 +925,10 @@ class ErSmartSyncMigration:
         from er_smart_sync import patrol_import
         workers = 1 if self.dry else self.workers   # a plan's writes read in order
         routing = getattr(self, "_routing", None)
+        # the routing's own option only with routing: a load without it asks the library for nothing new
+        empty = {"skip_patrols_without_observations": bool(routing["skip_empty"])} if routing else {}
         opts = patrol_import.ImportOptions(event_type_version="v2", timezone=self.bundle.manifest.timezone.get("name"), workers=workers,
-                                           skip_patrols_without_observations=bool(routing and routing["skip_empty"]),
-                                           **self._route_options(), **self._window())
+                                           **empty, **self._route_options(), **self._window())
         extra = {"api_factory": self.api_factory} if workers > 1 else {}
         result = patrol_import.run_import(self.api, self.bundle, endpoint=self.endpoint, ledger=self.ledger, opts=opts,
                                           ns=self.ns, importer_version=pkg_version("er-smart-sync"),

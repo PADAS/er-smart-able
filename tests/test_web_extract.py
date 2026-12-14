@@ -266,8 +266,16 @@ def test_describe_export_counts_the_history_by_model_and_category(tmp_path):
     assert h == {"waypoint_models": True,
                  "models": [{"uuid": "aaaaaaaa11114111811100000000aaaa", "categories": ["boma.", "water."]}],
                  "labels": {"boma.": "Boma", "fire.": "Fire", "water.": "Water"},   # of the categories observed
-                 "observations": [[None, "fire.", 1], [None, "water.", 1], [herders, "boma.", 1], [herders, "water.", 2]],
+                 "observations": [{"model": None, "category": "fire.", "n": 1}, {"model": None, "category": "water.", "n": 1},
+                                  {"model": herders, "category": "boma.", "n": 1}, {"model": herders, "category": "water.", "n": 2}],
                  "patrols": {"total": 3, "without_observations": 1}}
+    # Firestore, where a dataset's export entry is kept, takes no list straight inside a list
+    def no_list_in_a_list(node):
+        if isinstance(node, list):
+            assert not any(isinstance(x, list) for x in node), node
+        for x in (node.values() if isinstance(node, dict) else node if isinstance(node, list) else []):
+            no_list_in_a_list(x)
+    no_list_in_a_list(job.describe_export(root))
 
 
 def test_put_export_publishes_every_ca_and_not_the_staging_dir(client, tmp_path):

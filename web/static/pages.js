@@ -317,7 +317,7 @@ function browseLink(d) {
 function hasHistory(e) { return !!(e && (e.patrols || e.incidents)); }
 
 // ---- history by model: what a load would take, before any plan. `history` is the area's export summary
-// (web/job.py history_summary): the observations by (waypoint's configurable model, category) and the
+// (web/job.py history_summary): the observations by waypoint's configurable model and category ({model, category, n}) and the
 // categories each configurable model's forms hold. `tickedUuids` are the ticked models, '' the base data
 // model. The rule is the load's own (er-smart-sync event_type_routes): the waypoint's model when it is ticked
 // and has the category; else the only ticked configurable model that has it; else the base data model. A
@@ -330,7 +330,7 @@ function historyPlan(history, tickedUuids) {
   var out = { models: {}, leftOut: {}, noType: 0 };   // models: a ticked model's key -> {category hkey: observations}
   ticked.forEach(function (k) { out.models[k] = {}; });
   ((history || {}).observations || []).forEach(function (row) {
-    var m = modelKey(row[0]), h = row[1], n = row[2], dest = null;
+    var m = modelKey(row.model), h = row.category, n = row.n, dest = null;
     if (m && ticked.indexOf(m) < 0 && known.some(function (x) { return x.key === m; })) { out.leftOut[m] = (out.leftOut[m] || 0) + n; return; }
     var own = conf.find(function (x) { return x.key === m && x.cats.has(h); });
     var having = conf.filter(function (x) { return x.cats.has(h); });

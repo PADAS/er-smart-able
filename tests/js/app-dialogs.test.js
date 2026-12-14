@@ -364,7 +364,7 @@ test('the ticked models and the one chosen for the patrols survive the add-a-sit
 // ---- history by model: an export that counts its history lets the reader route it and choose what to load
 const routed = { ...backup, export: [{ ...backup.export[0], history: { waypoint_models: true,
   models: [{ uuid: 'u1', categories: ['a.', 'b.'] }, { uuid: 'u2', categories: ['b.', 'c.'] }], labels: { 'a.': 'Animals', 'b.': 'Bomas', 'c.': 'Camps', 'd.': 'Dams' },
-  observations: [[null, 'a.', 5], ['u1', 'a.', 7], ['u1', 'b.', 3], ['u2', 'b.', 2], [null, 'b.', 4], [null, 'c.', 1], [null, 'd.', 6]],
+  observations: [{ model: null, category: 'a.', n: 5 }, { model: 'u1', category: 'a.', n: 7 }, { model: 'u1', category: 'b.', n: 3 }, { model: 'u2', category: 'b.', n: 2 }, { model: null, category: 'b.', n: 4 }, { model: null, category: 'c.', n: 1 }, { model: null, category: 'd.', n: 6 }],
   patrols: { total: 12, without_observations: 3 } } }] };
 const tick = (dom, id, on) => { dom.querySelector(id).checked = on; dom.querySelector(id).onchange(); };
 test('with a configurable model ticked, history goes by model: each model lists its categories, and the load sends what was unticked', async () => {

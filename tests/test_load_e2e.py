@@ -960,3 +960,30 @@ def test_a_category_can_be_left_out_and_so_can_the_patrols_with_no_observations(
     assert load["plan"]["patrols"]["total"] == 1 and load["plan"]["patrols"]["events"] == 1
     # unticking a category leaves its history out; its event type is still created
     assert any("threats" in e["value"] for e in load["plan"]["event_types"]["create"])
+
+
+def test_a_load_without_routing_asks_the_library_for_nothing_new(smart_parquet, tmp_path, load_job, monkeypatch):
+    """So a service that still has an er-smart-sync from before routing keeps importing as it did."""
+    from er_smart_sync import patrol_import
+
+    seen = {}
+    class Stop(Exception):
+        pass
+    def options(**kw):
+        seen.update(kw)
+        raise Stop
+    monkeypatch.setattr(patrol_import, "ImportOptions", options)
+    m = _migration(load_job, _export(smart_parquet), FakeER(), tmp_path, dry_run=True)
+    with pytest.raises(Stop):
+        m.import_patrols(lambda *_: None, None)
+    assert "event_type_prefix" in seen and not {"skip_patrols_without_observations", "event_type_sets", "skip_models"} & set(seen)
+
+
+def test_a_configurable_model_alone_takes_only_its_own_categories(smart_parquet, tmp_path, monkeypatch):
+    """Its push with history makes inactive event types for the categories outside it; those are not routes."""
+    load = _plan(smart_parquet, tmp_path, monkeypatch, configurable_model=CM, event_type_set="Region 5", event_category="SMART",
+                 history="by_model", skip_categories=[], patrols_without_observations=True)
+    r = load["plan"]["routing"]
+    (only,) = r["sets"]
+    assert only["model"] == CM and only["category"] == 1 and r["without_route"] == 1   # the threats category is the base data model's
+    assert [f["code"] for f in load["findings"] if f["code"] == "observations_without_route"] == ["observations_without_route"]

@@ -10,7 +10,7 @@ test('pages.js loads with no DOM and exposes its functions', () => {
 
 // ---- history by model: what each ticked model would take
 const HIST = { waypoint_models: true, models: [{ uuid: 'AAAA-11', categories: ['a.', 'b.'] }, { uuid: 'bbbb22', categories: ['b.', 'c.'] }],
-  observations: [[null, 'a.', 5], ['aaaa11', 'a.', 7], ['aaaa11', 'b.', 3], ['bbbb22', 'b.', 2], [null, 'b.', 4], [null, 'c.', 1], [null, 'd.', 6], ['gone99', 'a.', 8]] };
+  observations: [{ model: null, category: 'a.', n: 5 }, { model: 'aaaa11', category: 'a.', n: 7 }, { model: 'aaaa11', category: 'b.', n: 3 }, { model: 'bbbb22', category: 'b.', n: 2 }, { model: null, category: 'b.', n: 4 }, { model: null, category: 'c.', n: 1 }, { model: null, category: 'd.', n: 6 }, { model: 'gone99', category: 'a.', n: 8 }] };
 test('history by model: an observation goes to its own model, else the only ticked model with its category, else the base', () => {
   const P = load();
   const all = P.historyPlan(HIST, ['', 'aaaa-11', 'BBBB22']);
