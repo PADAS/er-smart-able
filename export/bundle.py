@@ -323,7 +323,9 @@ def build_patrols(db: SmartDb, ca_uuid: str, zone: ZoneInfo, attachments_root: O
     # waypoints of this CA's patrols, keyed by leg
     wps_by_leg: Dict[str, list] = defaultdict(list)
     wp_patrol: Dict[str, str] = {}
-    for r in db.rows(f"SELECT w.uuid, w.id, w.x, w.y, w.datetime, w.wp_comment, w.source, w.last_modified_by, pw.leg_day_uuid, l.uuid AS leg_uuid, l.patrol_uuid "
+    # SMART 8 names the configurable model a waypoint was recorded with; a load can route its observations by it
+    cm = "w.source_cm_uuid" if "source_cm_uuid" in db.cols("waypoint") else "NULL"
+    for r in db.rows(f"SELECT w.uuid, w.id, w.x, w.y, w.datetime, w.wp_comment, w.source, w.last_modified_by, pw.leg_day_uuid, l.uuid AS leg_uuid, l.patrol_uuid, {cm} AS cm_uuid "
                      f"FROM {db.t('waypoint')} w JOIN {db.t('patrol_waypoint')} pw ON pw.wp_uuid = w.uuid "
                      f"JOIN {db.t('patrol_leg_day')} d ON d.uuid = pw.leg_day_uuid JOIN {db.t('patrol_leg')} l ON l.uuid = d.patrol_leg_uuid "
                      f"JOIN {db.t('patrol')} p ON p.uuid = l.patrol_uuid WHERE p.ca_uuid = ? ORDER BY w.datetime, w.uuid", [ca_uuid]):
@@ -354,7 +356,8 @@ def build_patrols(db: SmartDb, ca_uuid: str, zone: ZoneInfo, attachments_root: O
             placeholder_legs += placeholder
             pl.append({"uuid": H(l["uuid"]), "id": l["id"], "transport_uuid": H(l["transport_uuid"]), "mandate_uuid": H(l["mandate_uuid"]),
                        "start_date": iso_date(l["start_date"]), "end_date": iso_date(l["end_date"]), "placeholder_dates": placeholder,
-                       "members": members.get(l["uuid"], []), "days": dl, "waypoints": [{**waypoint(w, f"patrol/{wp_patrol[w['uuid']]}"), "leg_day_uuid": H(w["leg_day_uuid"])} for w in wps_by_leg.get(l["uuid"], [])]})
+                       "members": members.get(l["uuid"], []), "days": dl, "waypoints": [{**waypoint(w, f"patrol/{wp_patrol[w['uuid']]}"), "leg_day_uuid": H(w["leg_day_uuid"]), "configurable_model_uuid": H(w["cm_uuid"])}
+                                     for w in wps_by_leg.get(l["uuid"], [])]})
         out.append({"uuid": H(p["uuid"]), "id": p["id"], "patrol_type": p["patrol_type"], "station_uuid": H(p["station_uuid"]), "team_uuid": H(p["team_uuid"]),
                     "objective": p["objective"], "comment": p["comment"], "armed": None if p["is_armed"] is None else bool(p["is_armed"]),
                     "start_date": iso_date(p["start_date"]), "end_date": iso_date(p["end_date"]), "attributes": pattrs.get(p["uuid"], []), "legs": pl})
@@ -493,7 +496,9 @@ def write_bundle(db: SmartDb, ca: CA, out_dir: Path, zone_name: str, zone_source
               "tracks": len(tracks["tracks"]), "track_points": sum(len(p["coordinates"]) for t in tracks["tracks"] for p in t["parts"]),
               "employees": len(reference["employees"]), "attachments": files(wps),
               "incidents": len(inc), "incident_observations": sum(len(g["observations"]) for w in inc for g in w["observation_groups"]),
-              "incident_attachments": files(inc)}
+              "incident_attachments": files(inc),
+              # an export made before waypoints named their model has no such count: a load can tell the two apart
+              "waypoints_with_model": sum(1 for w in wps + inc if w.get("configurable_model_uuid"))}
     coverage = time_coverage(patrols, tracks)
     if coverage["date_only"]:
         warnings.append(f"{coverage['date_only']} of {coverage['leg_days']} leg days have no times at all (no track, no start/end, no timed waypoint); "
