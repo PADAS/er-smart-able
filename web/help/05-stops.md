@@ -126,6 +126,14 @@ A warning. Each imported event names who reported it: the subject of the SMART o
 
 A warning. smart-able noted things about the data when it wrote the bundle. They are listed in the bundle's manifest and explained in *SMART data quirks*.
 
+### Observed categories have no event type among this load's models {#finding-observations_without_route}
+
+They are listed with how many observations each holds. This does not stop the load. Their observations are not imported. To import them, make a new plan with the base data model ticked.
+
+### Configurable models that recorded observations are not in this dataset {#finding-observations_of_unloaded_model}
+
+The plan lists each one with how many observations it recorded. Nothing to do. The model was probably deleted in SMART. Each of its observations goes to the only model of the load that has its category, and otherwise to the base data model.
+
 ## Import
 
 ### Patrols failed to import {#finding-patrols_failed}
@@ -151,3 +159,7 @@ The load was asked to update the event types the site already has from SMART, an
 ### Event types on the site lack fields this conservation area records {#finding-event_types_missing_fields}
 
 The load leaves the event types the site already has as they are, and this conservation area's SMART model has fields that some of them lack. The plan lists those fields for each event type. The load does not add them. Add the fields to the event types on the site, or make a new plan and choose "Update them from SMART", which replaces each event type's name and fields with SMART's.
+
+### This dataset's export does not say which configurable model recorded each waypoint {#finding-export_without_waypoint_models}
+
+Each observation goes to the only chosen model that has its category, and otherwise to the base data model. To route by the model that recorded each waypoint, extract the dataset again and make a new plan.

@@ -264,7 +264,8 @@
     "existingKeep": "existing event types kept",
     "existingUpdate": "existing event types updated from SMART",
     "startedBy": "started by {{who}}",
-    "startedByWhen": "started by {{who}}, {{when}}"
+    "startedByWhen": "started by {{who}}, {{when}}",
+    "historyByModel": "history by model"
   },
   "stages": {
     "datamodel": "Event types",
@@ -496,6 +497,16 @@
           "title_other": "{{count}} observed categories are on several forms of the configurable model; their observations go to the widest form",
           "fix": "This does not stop the load. SMART does not record which form an observation was made on. The forms hold the same fields with the same choices, and one of them shows every field. Each observation is imported as an event of that form's type, and the event's details list the types it was chosen from."
         }
+      },
+      "observations_without_route": {
+        "title_one": "{{count}} observed category has no event type among this load's models",
+        "title_other": "{{count}} observed categories have no event type among this load's models",
+        "fix": "This does not stop the load. Their observations are not imported. To import them, make a new plan with the base data model ticked."
+      },
+      "observations_of_unloaded_model": {
+        "title_one": "{{count}} configurable model that recorded observations is not in this dataset",
+        "title_other": "{{count}} configurable models that recorded observations are not in this dataset",
+        "fix": "Nothing to do. The model was probably deleted in SMART. Each of its observations goes to the only model of the load that has its category, and otherwise to the base data model."
       }
     },
     "import": {
@@ -526,6 +537,10 @@
       "event_types_missing_fields": {
         "title": "Event types on the site lack fields this conservation area records",
         "fix": "Add the fields to these event types on the site, or make a new plan with 'Update them from SMART'."
+      },
+      "export_without_waypoint_models": {
+        "title": "This dataset's export does not say which configurable model recorded each waypoint",
+        "fix": "Each observation goes to the only chosen model that has its category, and otherwise to the base data model. To route by the model that recorded each waypoint, extract the dataset again and make a new plan."
       }
     }
   },
@@ -587,7 +602,16 @@
     "patrolsFromDone": "{{total}} from {{first}} to {{last}}, {{done}} already imported · {{events}} · {{points}}",
     "incidents": "Incidents",
     "incidentsLine": "{{total}} · {{events}}",
-    "incidentsDone": "{{total}}, {{done}} already imported · {{events}}"
+    "incidentsDone": "{{total}}, {{done}} already imported · {{events}}",
+    "routing": "Observations by model",
+    "routingModel": "Model",
+    "routingOwn": "Recorded with the model",
+    "routingCategory": "By category",
+    "routingBase": "As the base data model",
+    "routingLeftOut": "Left out",
+    "routingNotLoaded": "not in this load",
+    "routingNoType": "No event type in this load",
+    "routingGone": "{{patrols}} patrols and {{incidents}} incidents have nothing left to load and are not created."
   },
   "retry": {
     "note": "Could not refresh; retrying…"
@@ -776,6 +800,8 @@
     "site_host_missing": "Enter the site's host name, like site.pamdas.org",
     "site_unreachable": "{{reason}}",
     "invalid_request": "The request was not valid.",
-    "site_busy": "Wait for the load into this site to stop before replacing its token"
+    "site_busy": "Wait for the load into this site to stop before replacing its token",
+    "history_invalid": "History can be recorded against one model, or by model when the load has a configurable model and patrols or incidents",
+    "skip_categories_invalid": "The categories to leave out must be a list of category keys, and need history by model"
   }
 }

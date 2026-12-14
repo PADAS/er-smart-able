@@ -543,6 +543,7 @@ function loadFacts(l) {
     (o.more_models || []).length && !o.configurable_model ? t('load.baseModel') : '',
     (o.more_models || []).some(x => !x.configurable_model) ? t('load.andBaseModel') : '',
     (o.more_models || []).some(x => x.configurable_model) ? t('load.moreSets', { value: o.more_models.filter(x => x.configurable_model).map(x => x.event_type_set).join(', ') }) : '',   // set.name: a load made before set names has no option, and the job gave it the model's
+    o.history === 'by_model' ? t('load.historyByModel') : '',
     o.existing_event_types === 'keep' ? t('load.existingKeep') : o.existing_event_types === 'update' ? t('load.existingUpdate') : '',
     l.owner_email ? (l.created_at ? t('load.startedByWhen', { who: l.owner_email, when: fmtWhen(l.created_at) }) : t('load.startedBy', { who: l.owner_email })) : ''].filter(Boolean);
 }
@@ -804,6 +805,18 @@ function renderPlan(plan, modelOnly) {
   const eventTypes = modelPart(plan, others.length ? setName(plan) : '') +
     others.map(part => modelPart({ ...part, existing_event_types: plan.existing_event_types }, setName(part))).join('');
   if (modelOnly) return eventTypes;
+  // history routed by model: how many observations each model takes and by which rule, and what the choice leaves out
+  const routingTable = r => {
+    if (!r || !Array.isArray(r.sets)) return '';
+    const n = v => '<td>' + esc(fmtNum(v || 0)) + '</td>', only = (name, v) => '<tr><td>' + name + '</td><td></td><td></td><td></td>' + n(v) + '</tr>';
+    const gone = (r.patrols_left_out || 0) + (r.incidents_left_out || 0);
+    return '<div><b>' + T('plan.routing') + '</b><table class="routing"><thead><tr><th>' + T('plan.routingModel') + '</th><th>' + T('plan.routingOwn') + '</th><th>' + T('plan.routingCategory') +
+      '</th><th>' + T('plan.routingBase') + '</th><th>' + T('plan.routingLeftOut') + '</th></tr></thead><tbody>' +
+      r.sets.map(x => '<tr><td>' + (x.model ? esc(x.label || x.model) : T('plan.baseModel')) + '</td>' + n(x.waypoint_model) + n(x.category) + n(x.base) + n(x.left_out) + '</tr>').join('') +
+      (r.left_out_models || []).map(x => only(esc(x.label || x.model) + ' <span class="tiny">' + T('plan.routingNotLoaded') + '</span>', x.observations)).join('') +
+      (r.without_route ? only(T('plan.routingNoType'), r.without_route) : '') + '</tbody></table>' +
+      (gone ? '<span class="tiny">' + T('plan.routingGone', { patrols: fmtNum(r.patrols_left_out || 0), incidents: fmtNum(r.incidents_left_out || 0) }) + '</span>' : '') + '</div>';
+  };
   return eventTypes + group(T('plan.patrolTypes'), plan.patrol_types) +
     '<div><b>' + T('plan.universalFields') + '</b> ' + esc(plan.universal_patrol_fields) + '</div>' + group(T('plan.choices'), plan.choices) + group(T('plan.subjects'), plan.subjects, { noIdOnCreate: true }) +
     '<div><b>' + T('plan.roster') + '</b> ' + rosterAdd + '</div>' +
@@ -811,5 +824,6 @@ function renderPlan(plan, modelOnly) {
     '<div><b>' + T('plan.patrols') + '</b> ' + patrolsLine(p) + '</div>') +
     // independent incidents: only in the plan of an area that has some in the window
     (inc ? '<div><b>' + T('plan.incidents') + '</b> ' + T(inc.already_done ? 'plan.incidentsDone' : 'plan.incidentsLine',
-      { total: fmtNum(inc.total || 0), done: fmtNum(inc.already_done || 0) }, { events: tn('units.observations', inc.events || 0) }) + '</div>' : '');
+      { total: fmtNum(inc.total || 0), done: fmtNum(inc.already_done || 0) }, { events: tn('units.observations', inc.events || 0) }) + '</div>' : '') +
+    routingTable(plan.routing);
 }

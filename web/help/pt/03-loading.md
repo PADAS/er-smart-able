@@ -52,6 +52,18 @@ Se o modelo desta área de conservação difere do que o site já tem sob o mesm
 
 Uma área de conservação carregada antes de os tipos de evento serem compartilhados mantém os seus próprios tipos de evento nesse site. A página da carga informa isso, e o nome do grupo não se aplica.
 
+## Histórico por modelo {#load-history}
+
+Quando uma carga tem um modelo configurável e patrulhas ou incidentes, **Registrar patrulhas e incidentes com** oferece **O modelo a que cada observação pertence**. É a opção inicial para um conjunto de dados extraído desde que o smart-able guarda o modelo de cada waypoint. Cada observação vai então para os tipos de evento de um modelo:
+
+1. o modelo configurável que registrou o seu waypoint, quando esse modelo está marcado e tem a categoria. O SMART 8 registra o modelo; os waypoints mais antigos não indicam nenhum.
+2. Caso contrário, o único modelo configurável marcado que tem a categoria.
+3. Caso contrário, o modelo de dados base, quando está marcado.
+
+Uma categoria que dois modelos configuráveis marcados têm vai para o modelo de dados base, a menos que o waypoint indique um deles. Uma observação cujo waypoint indica um modelo que não está marcado fica de fora. Não vai para outro modelo.
+
+**Histórico para carregar** lista, sob cada modelo marcado, as categorias que ele receberia e quantas observações cada uma tem. Desmarque uma categoria para deixar o seu histórico de fora; o tipo de evento é criado mesmo assim. Uma patrulha ou um incidente sem nenhuma observação para carregar não é criado, e o seu trajeto não é carregado. **Carregar as patrulhas sem observações** decide sobre as patrulhas que nunca tiveram nenhuma. As contagens do diálogo vêm do conjunto de dados. A tabela **Observações por modelo** do plano indica o que os tipos de evento do site dão a cada modelo, e o que fica de fora.
+
 ## Alterações feitas no site {#load-existing}
 
 Depois de uma carga, um administrador pode alterar no site os tipos de evento migrados: adicionar um campo, renomear um tipo de evento, reescrever ou reordenar opções de lista, desativar uma. O formulário de carga pergunta o que uma carga posterior faz com os **tipos de evento que já estão no site**.

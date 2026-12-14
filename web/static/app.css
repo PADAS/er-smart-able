@@ -233,3 +233,6 @@ a.dataset-card:hover { border-color: var(--er-ui-cta-primary); }
 /* the stored English of a finding shown translated: there to open, out of the way otherwise */
 .finding details.original { margin-top: 6px; }
 .finding details.original summary { font-size: 12px; color: var(--er-ui-text-secondary-text); cursor: pointer; }
+table.routing { margin: 6px 0; width: auto; }
+table.routing th, table.routing td { text-align: right; padding: 2px 12px 2px 0; }
+table.routing th:first-child, table.routing td:first-child { text-align: left; }

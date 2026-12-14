@@ -52,6 +52,18 @@ Ikiwa moduli ya eneo hili la hifadhi inatofautiana na kile ambacho tovuti tayari
 
 Eneo la hifadhi lililoingizwa kabla aina za matukio hazijaanza kushirikiwa linabaki na aina zake za matukio kwenye tovuti hiyo. Ukurasa wa uingizaji unasema hivyo, na jina la kundi halitumiki.
 
+## Historia kwa moduli {#load-history}
+
+Uingizaji ukiwa na moduli inayosanidika pamoja na doria au matukio huru, **Rekodi doria na matukio huru kwa** hutoa chaguo **Moduli ambayo kila kielelezo ni chake**. Ndilo chaguo la mwanzo kwa seti ya data iliyotolewa tangu smart-able ianze kuhifadhi moduli ya kila waypoint. Kila kielelezo basi huenda kwa aina za matukio za moduli moja:
+
+1. moduli inayosanidika iliyorekodi waypoint yake, pale moduli hiyo imechaguliwa na ina kategoria hiyo. SMART 8 hurekodi moduli; waypoints za zamani hazitaji yoyote.
+2. La sivyo, moduli pekee inayosanidika iliyochaguliwa yenye kategoria hiyo.
+3. La sivyo, moduli data ya msingi, ikiwa imechaguliwa.
+
+Kategoria iliyo katika moduli mbili zinazosanidika zilizochaguliwa huenda kwa moduli data ya msingi, isipokuwa waypoint itaje mojawapo. Kielelezo ambacho waypoint yake inataja moduli isiyochaguliwa huachwa. Hakiendi kwa moduli nyingine.
+
+**Historia ya kuingiza** huorodhesha, chini ya kila moduli iliyochaguliwa, kategoria ambazo ingechukua na idadi ya vielelezo vya kila moja. Ondoa alama kwenye kategoria ili kuacha historia yake; aina yake ya matukio bado huundwa. Doria au tukio huru lisilobaki na kielelezo cha kuingiza haliundwi, na njia yake haiingizwi. **Ingiza doria zisizo na vielelezo** huamua kuhusu doria ambazo hazikuwahi kuwa na chochote. Hesabu zilizo kwenye kisanduku zinatoka kwenye seti ya data. Jedwali **Vielelezo kwa moduli** la mpango huonyesha kile ambacho aina za matukio za tovuti huipa kila moduli, na kilichoachwa.
+
 ## Mabadiliko yaliyofanywa kwenye tovuti {#load-existing}
 
 Baada ya uingizaji, msimamizi anaweza kubadilisha kwenye tovuti aina za matukio zilizohamishwa: kuongeza sehemu ya kujaza, kubadilisha jina la aina ya tukio, kuandika upya au kupanga upya machaguo ya orodha, kuzima moja. Fomu ya uingizaji inauliza uingizaji wa baadaye ufanye nini na **aina za matukio ambazo tayari ziko kwenye tovuti**.

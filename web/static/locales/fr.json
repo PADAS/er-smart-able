@@ -264,7 +264,8 @@
     "existingKeep": "types d'événement existants conservés",
     "existingUpdate": "types d'événement existants mis à jour depuis SMART",
     "startedBy": "lancé par {{who}}",
-    "startedByWhen": "lancé par {{who}}, {{when}}"
+    "startedByWhen": "lancé par {{who}}, {{when}}",
+    "historyByModel": "historique par modèle"
   },
   "stages": {
     "datamodel": "Types d'événement",
@@ -496,6 +497,16 @@
           "title_other": "{{count}} catégories observées figurent sur plusieurs formulaires du modèle configurable ; leurs observations vont au formulaire le plus large",
           "fix": "Cela n'arrête pas le chargement. SMART n'enregistre pas sur quel formulaire une observation a été faite. Les formulaires ont les mêmes champs avec les mêmes choix, et l'un d'eux affiche tous les champs. Chaque observation est importée comme un événement du type de ce formulaire, et les détails de l'événement listent les types parmi lesquels il a été choisi."
         }
+      },
+      "observations_without_route": {
+        "title_one": "{{count}} catégorie observée n'a aucun type d'événement parmi les modèles de ce chargement",
+        "title_other": "{{count}} catégories observées n'ont aucun type d'événement parmi les modèles de ce chargement",
+        "fix": "Cela n'arrête pas le chargement. Leurs observations ne sont pas importées. Pour les importer, faites un nouveau plan en cochant le modèle de données de base."
+      },
+      "observations_of_unloaded_model": {
+        "title_one": "{{count}} modèle configurable ayant enregistré des observations n'est pas dans ce jeu de données",
+        "title_other": "{{count}} modèles configurables ayant enregistré des observations ne sont pas dans ce jeu de données",
+        "fix": "Rien à faire. Le modèle a probablement été supprimé dans SMART. Chacune de ses observations va au seul modèle du chargement qui possède sa catégorie, sinon au modèle de données de base."
       }
     },
     "import": {
@@ -526,6 +537,10 @@
       "event_types_missing_fields": {
         "title": "Il manque à des types d'événement du site des champs que cette zone de conservation enregistre",
         "fix": "Ajoutez les champs à ces types d'événement sur le site, ou faites un nouveau plan avec « Les mettre à jour depuis SMART »."
+      },
+      "export_without_waypoint_models": {
+        "title": "L'export de ce jeu de données n'indique pas quel modèle configurable a enregistré chaque waypoint",
+        "fix": "Chaque observation va au seul modèle choisi qui possède sa catégorie, sinon au modèle de données de base. Pour les attribuer selon le modèle qui a enregistré chaque waypoint, extrayez de nouveau le jeu de données et faites un nouveau plan."
       }
     }
   },
@@ -587,7 +602,16 @@
     "patrolsFromDone": "{{total}} du {{first}} au {{last}}, déjà importées : {{done}} · {{events}} · {{points}}",
     "incidents": "Incidents",
     "incidentsLine": "{{total}} · {{events}}",
-    "incidentsDone": "{{total}}, déjà importés : {{done}} · {{events}}"
+    "incidentsDone": "{{total}}, déjà importés : {{done}} · {{events}}",
+    "routing": "Observations par modèle",
+    "routingModel": "Modèle",
+    "routingOwn": "Enregistrées avec le modèle",
+    "routingCategory": "Par catégorie",
+    "routingBase": "Comme modèle de données de base",
+    "routingLeftOut": "Laissées de côté",
+    "routingNotLoaded": "pas dans ce chargement",
+    "routingNoType": "Aucun type d'événement dans ce chargement",
+    "routingGone": "{{patrols}} patrouilles et {{incidents}} incidents n'ont plus rien à charger et ne sont pas créés."
   },
   "retry": {
     "note": "Actualisation impossible ; nouvel essai…"
@@ -776,6 +800,8 @@
     "site_host_missing": "Saisissez le nom d'hôte du site, comme site.pamdas.org",
     "site_unreachable": "{{reason}}",
     "invalid_request": "La requête n'était pas valide.",
-    "site_busy": "Attendez que le chargement dans ce site s'arrête avant de remplacer son jeton"
+    "site_busy": "Attendez que le chargement dans ce site s'arrête avant de remplacer son jeton",
+    "history_invalid": "L'historique s'enregistre avec un modèle, ou par modèle lorsque le chargement comporte un modèle configurable et des patrouilles ou des incidents",
+    "skip_categories_invalid": "Les catégories à laisser de côté doivent être une liste de clés de catégorie et nécessitent l'historique par modèle"
   }
 }
