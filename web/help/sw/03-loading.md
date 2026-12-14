@@ -1,6 +1,6 @@
 # Kuingiza seti ya data
 
-Uingizaji unaweka eneo moja la hifadhi kutoka seti moja ya data kwenye tovuti moja. Uanzishe kutoka kwenye ukurasa wa seti ya data kwa **Ingiza kwenye EarthRanger**, kwenye **Muhtasari** wake, au chini ya **Uingizaji** kwenye upau wa pembeni, ukichagua eneo la hifadhi, tovuti, lugha ya lebo, modeli inayoweza kusanidiwa (si lazima), kundi (orodha ya askari) ambamo askari wanachaguliwa, na kategoria ya matukio.
+Uingizaji unaweka eneo moja la hifadhi kutoka seti moja ya data kwenye tovuti moja. Uanzishe kutoka kwenye ukurasa wa seti ya data kwa **Ingiza kwenye EarthRanger**, kwenye **Muhtasari** wake, au chini ya **Uingizaji** kwenye upau wa pembeni, ukichagua eneo la hifadhi, tovuti, lugha ya lebo, moduli za kuingiza, kundi (orodha ya askari) ambamo askari wanachaguliwa, na kategoria ya matukio.
 
 ## Mpango kwanza, kisha thibitisha
 
@@ -44,7 +44,7 @@ Maeneo ya hifadhi yanayotumia moduli data moja yanashiriki aina zake za matukio 
 
 - **Bila moduli inayosanidika**, kila uingizaji kwenye tovuti unaandika kundi lilelile la aina za matukio na orodha za machaguo.
 - **Kwa moduli inayosanidika**, uingizaji wenye jina moja la **kundi la aina za matukio** unashiriki kundi moja. Jina hilo ni la moduli inayosanidika, isipokuwa ukilibadilisha. Lipe jina jingine ili kutenga aina za matukio za moduli moja na zile za moduli nyingine yenye jina hilohilo. Zipe moduli mbili jina moja ili kuziweka pamoja.
-- **Kwa moduli kadhaa zinazosanidika** katika uingizaji mmoja, chagua ya kwanza kisha weka alama kwenye nyingine chini ya **Moduli nyingine zinazosanidika za kuingiza**. Kila moduli inapata kundi lake la aina za matukio na kategoria yake ya matukio, na mpango unaonyesha aina za matukio za kila moduli chini ya jina la kundi lake. Doria na matukio huru hurekodiwa kwa aina za matukio za moduli ya kwanza. Ndani ya uingizaji mmoja, kila moduli inahitaji jina lake la kundi.
+- **Kwa moduli kadhaa** katika uingizaji mmoja, weka alama kwenye kila moja chini ya **Moduli za kuingiza**: moduli data ya msingi, na moduli yoyote inayosanidika ya eneo hilo. Kila moduli inapata aina zake za matukio na kategoria yake ya matukio, na mpango unaonyesha aina za matukio za kila moduli chini ya jina lake. Uingizaji ukiwa na doria au matukio huru, **Rekodi doria na matukio huru kwa** huchagua moduli moja ambayo aina zake za matukio hutumika kuzirekodi. Ndani ya uingizaji mmoja, kila moduli inayosanidika inahitaji jina lake la kundi.
 
 Uingizaji huongeza tu kwenye kundi. Unaunda aina za matukio na machaguo ya orodha ambayo tovuti haina. Unachofanya kwa zile ambazo tovuti tayari inazo kinategemea chaguo lako (tazama "Mabadiliko yaliyofanywa kwenye tovuti" hapa chini). Hauzimi kamwe chaguo wala aina ya tukio, na hauhamishi kamwe aina ya tukio kwenda kategoria nyingine. Kwa hiyo chaguo au aina ya tukio iliyoondolewa kwenye SMART inabaki amilifu kwenye tovuti hadi msimamizi aizime huko.
 
@@ -80,7 +80,7 @@ Uingizaji wa baadaye kwenye tovuti ileile unaweza kupanua kipindi au kuongeza do
 
 Uingizaji wa seti ya data ya **Moduli data pekee** una hatua moja, **Aina za matukio**. Unaunda aina za matukio, chaguo zake za orodha na kategoria ya matukio, na hakuna kingine: hakuna aina za doria, sehemu za jumla za doria, askari, orodha ya doria wala doria. Dirisha la uingizaji halioulizi cha kuingiza, kundi la askari wala tarehe.
 
-- Uingizaji mmoja unaweza kuchukua moduli kadhaa zinazosanidika: chagua moja, kisha weka alama kwenye nyingine chini ya **Moduli nyingine zinazosanidika za kuingiza**. Moduli sita zinaweza kuwa uingizaji mmoja, kila moja katika kundi lake la aina za matukio.
+- Uingizaji mmoja unaweza kuchukua moduli kadhaa: ziwekee alama chini ya **Moduli za kuingiza**. Moduli sita zinazosanidika zinaweza kuwa uingizaji mmoja, kila moja katika kundi lake la aina za matukio.
 - Hakuna kinachobadilishwa katika faili zako njiani: aina za matukio zinaundwa kutoka kwazo kama ulivyozipakia.
 - Chelezo kamili au faili iliyohamishwa ya eneo la hifadhi la eneo hilo hilo, ukiipakia baadaye, ni **seti mpya ya data**. Uingizaji wake kwenye tovuti ile ile unapata aina zile zile za matukio, mradi jina la **kundi la aina za matukio** na kategoria ya matukio vibaki kama vilivyo. Kwa **Ziache kama zilivyo** inazihifadhi na kuunda tu zinazokosekana; mpango wake unaorodhesha zinazotofautiana. Mtu akitoa uingizaji mmoja jina jingine la kundi au kategoria nyingine, mpango unaonyesha aina za matukio kama mpya: hiyo ni ishara ya kusimama na kukagua.
 

@@ -145,8 +145,12 @@ function canUpload(file, uploading) { return !!file && !uploading; }
 // about: the message key the button is named for, when the field's own label would not say it.
 function hintField(key, id, control, hint, help, wide, about) {
   return '<div class="field' + (wide ? ' wide' : '') + '"><span class="field-head"><label for="' + id + '">' + T(key) + '</label>' +
-    (hint ? '<button type="button" class="help" data-hint="' + hint + '" data-help="' + help + '" aria-describedby="' + hint + '" aria-label="' + T('loadDialog.about', { field: t(about || key) }) + '"><span class="mi" aria-hidden="true">info</span></button>' : '') +
+    (hint ? hintButton(about || key, hint, help) : '') +
     '</span>' + control + '</div>';
+}
+// the info button beside a field's name (key): it shows the hint, and opens the help at its section
+function hintButton(key, hint, help) {
+  return '<button type="button" class="help" data-hint="' + hint + '" data-help="' + help + '" aria-describedby="' + hint + '" aria-label="' + T('loadDialog.about', { field: t(key) }) + '"><span class="mi" aria-hidden="true">info</span></button>';
 }
 // the hint's own paragraph stays hidden in the form: it is what the control and the button are described by
 function hintText(id, html) { return '<p id="' + id + '" hidden>' + html + '</p>'; }
@@ -326,14 +330,16 @@ function loadFormBody(d, sites) {
       : field('loadDialog.area', 'ldCa', '<select id="ldCa">' + areas.map(e => '<option value="' + esc(e.dir) + '">' + T('loadDialog.areaOption', { name: e.name || e.ca_id }, { contents: areaSummary(e) }) + '</option>').join('') + '</select>', '', '', true)) +
     field('loadDialog.site', 'ldSite', '<select id="ldSite">' + (sites || []).map(s => '<option value="' + esc(s.id) + '">' + esc(s.name) + ' · ' + esc(s.url) + '</option>').join('') + '<option value="__add__">' + T('loadDialog.addSite') + '</option></select>', '', '', true) +
     field('loadDialog.labelLanguage', 'ldLang', '<select id="ldLang"' + (langHint ? ' aria-describedby="ldLangHint"' : '') + '></select>') +
-    field('loadDialog.configurableModel', 'ldCm', '<select id="ldCm" aria-describedby="ldCmHint"></select>', 'ldCmHint', 'load-sets') +
+    // the models a load can take: the base data model and each configurable model, a tick each, and beside a ticked
+    // configurable model the name of its event type set. The dialog fills ldModelList (app.js).
+    '<fieldset id="ldModels" class="wide ld-more" aria-describedby="ldCmHint"><legend><span class="field-head">' + T('loadDialog.models') +
+      hintButton('loadDialog.models', 'ldCmHint', 'load-sets') + '</span></legend>' +
+      '<div id="ldModelList"></div><p class="tiny">' + T('loadDialog.modelsNote') + '</p></fieldset>' +
     hint('ldCmHint', T('loadDialog.modelHint')) +
     (langHint ? '<p id="ldLangHint" class="tiny wide">' + T('loadDialog.modelLanguageHint') + '</p>' : '') +
-    '<div id="ldSetRow" class="ld-grid wide" hidden>' + field('loadDialog.eventTypeSet', 'ldSet', '<input type="text" id="ldSet" maxlength="60" aria-describedby="ldSetHint">', 'ldSetHint', 'load-sets', true) +
-    hint('ldSetHint', T('loadDialog.eventTypeSetHint')) + '</div>' +
-    // the area's other configurable models, each with its set name once ticked: the dialog fills ldMore (app.js)
-    '<fieldset id="ldMoreRow" class="wide ld-more" hidden><legend>' + T('loadDialog.moreModels') + '</legend><div id="ldMore"></div>' +
-    '<p class="tiny">' + T('loadDialog.moreModelsHint') + '</p></fieldset>' +
+    // which of several ticked models the patrols and incidents are recorded against: only a load that has both to choose
+    '<div id="ldHistoryRow" class="ld-grid wide" hidden>' + field('loadDialog.history', 'ldHistory', '<select id="ldHistory" aria-describedby="ldHistoryHint"></select>', 'ldHistoryHint', 'load-sets', true) +
+    hint('ldHistoryHint', T('loadDialog.historyHint')) + '</div>' +
     (model ? '' : field('loadDialog.roster', 'ldRoster', '<input type="text" id="ldRoster" placeholder="' + T('loadDialog.rosterPlaceholder') + '" aria-describedby="ldRosterHint">', 'ldRosterHint', 'load-roster', true) +
       hint('ldRosterHint', T('loadDialog.rosterHint'))) +
     field('loadDialog.category', 'ldCategory', '<input type="text" id="ldCategory" maxlength="30" pattern="[A-Za-z0-9_\\-]{2,30}" required aria-describedby="ldCategoryHint">', 'ldCategoryHint', 'load-category') +
@@ -494,7 +500,9 @@ function loadFacts(l) {
     o.configurable_model ? t('load.configurableModel', { value: o.configurable_model }) : '',
     set.old ? t('load.oldSet') : (set.name || o.event_type_set) ? t('load.eventTypeSet', { value: set.name || o.event_type_set }) : '',
     // the load's other configurable models, by the names of their event type sets
-    (o.more_models || []).length ? t('load.moreSets', { value: o.more_models.map(x => x.event_type_set).join(', ') }) : '',   // set.name: a load made before set names has no option, and the job gave it the model's
+    (o.more_models || []).length && !o.configurable_model ? t('load.baseModel') : '',
+    (o.more_models || []).some(x => !x.configurable_model) ? t('load.andBaseModel') : '',
+    (o.more_models || []).some(x => x.configurable_model) ? t('load.moreSets', { value: o.more_models.filter(x => x.configurable_model).map(x => x.event_type_set).join(', ') }) : '',   // set.name: a load made before set names has no option, and the job gave it the model's
     o.existing_event_types === 'keep' ? t('load.existingKeep') : o.existing_event_types === 'update' ? t('load.existingUpdate') : '',
     l.owner_email ? (l.created_at ? t('load.startedByWhen', { who: l.owner_email, when: fmtWhen(l.created_at) }) : t('load.startedBy', { who: l.owner_email })) : ''].filter(Boolean);
 }
@@ -548,7 +556,7 @@ function renderFinding(f) {
   const stage = hasMessage('stages.' + f.stage) ? t('stages.' + f.stage) : f.stage;
   const fix = !w.fix ? '' : step ? '<div class="remedy"><span class="mi" aria-hidden="true">build</span><div><b>' + T('findings.whatToDo') + '</b><p>' + w.fix + '</p></div></div>'
     : '<div class="tiny"><b>' + T('findings.fix') + '</b> ' + w.fix + '</div>';
-  return '<' + (step ? 'li' : 'div') + ' class="finding ' + esc(f.severity) + '"><b>' + w.title + '</b> <button class="help" data-help="finding-' + esc(f.code) + '" title="' + T('findings.howToFix') + '"><span class="mi" aria-hidden="true">help</span></button> <span class="tiny">' + esc(severity) + ' · ' + esc(stage) + (f.model ? ' · ' + esc(f.model) : '') + (f.affected && f.affected.count ? ' · ' + tn('units.patrols', f.affected.count) : '') + '</span>' +
+  return '<' + (step ? 'li' : 'div') + ' class="finding ' + esc(f.severity) + '"><b>' + w.title + '</b> <button class="help" data-help="finding-' + esc(f.code) + '" title="' + T('findings.howToFix') + '"><span class="mi" aria-hidden="true">help</span></button> <span class="tiny">' + esc(severity) + ' · ' + esc(stage) + (f.model ? ' · ' + esc(f.model) : f.whole_model ? ' · ' + T('plan.baseModel') : '') + (f.affected && f.affected.count ? ' · ' + tn('units.patrols', f.affected.count) : '') + '</span>' +
     ((f.values || []).length ? '<div class="values">' + f.values.map(v => '<span class="value"><span class="tiny">' + (v.label_key && hasMessage('findings.valueLabel.' + v.label_key) ? T('findings.valueLabel.' + v.label_key) : esc(v.label)) + '</span><code>' + esc(v.value) + '</code><button class="ghost" data-copy="' + esc(v.value) + '" title="' + T('findings.copy') + '"><span class="mi" aria-hidden="true">content_copy</span></button></span>').join('') + '</div>' : '') +
     (f.detail ? '<pre>' + esc(f.detail) + '</pre>' : '') + fix +
     // the stored English keeps what the translated sentence leaves out (a team's members, how many patrols name it)
@@ -748,10 +756,11 @@ function renderPlan(plan, modelOnly) {
   const patrolsLine = p => T(p.first ? (p.already_done ? 'plan.patrolsFromDone' : 'plan.patrolsFrom') : (p.already_done ? 'plan.patrolsDone' : 'plan.patrolsLine'),
     { total: fmtNum(p.total || 0), first: p.first, last: p.last, done: fmtNum(p.already_done || 0) }, { events: tn('units.observations', p.events || 0), points: tn('units.trackPoints', p.track_points || 0) });
   // a load of several configurable models: each model's event categories and event types under the name of its set
-  const modelPart = (part, heading) => (heading ? '<div class="plan-model"><b>' + T('plan.setHeading', { name: heading }) + '</b></div>' : '') +
+  const modelPart = (part, heading) => (heading ? '<div class="plan-model"><b>' + heading + '</b></div>' : '') +
     group(T('plan.eventCategories'), part.event_categories) + group(T('plan.eventTypes'), part.event_types, { extra: differs(part) });
   const others = Array.isArray(plan.more_models) ? plan.more_models : [];
-  const setName = part => (part.event_type_set || {}).name || part.label || '';
+  // a model's heading: the name of its event type set, and the base data model by its own name (it has no set name)
+  const setName = part => { const n = (part.event_type_set || {}).name || part.label; return n ? T('plan.setHeading', { name: n }) : T('plan.baseModel'); };
   const eventTypes = modelPart(plan, others.length ? setName(plan) : '') +
     others.map(part => modelPart({ ...part, existing_event_types: plan.existing_event_types }, setName(part))).join('');
   if (modelOnly) return eventTypes;

@@ -858,3 +858,33 @@ def test_a_plan_of_two_models_pushes_each_into_its_own_set_and_category(smart_pa
     assert plan["patrol_types"]["create"]
     created = load["stages"]["datamodel"]["metrics"]["event_types_created"]
     assert created == len(plan["event_types"]["create"]) + len(part["event_types"]["create"])
+
+
+def test_a_plan_takes_the_whole_data_model_and_a_configurable_model_each_into_its_own_category(smart_parquet, tmp_path, monkeypatch):
+    load = _plan(smart_parquet, tmp_path, monkeypatch, scope="datamodel", configurable_model=None, event_type_set=None,
+                 event_category="smart-alpha", more_models=[{"configurable_model": CM, "event_type_set": "Region 5", "event_category": "SMART"}])
+    plan, whole = load["plan"], load["event_type_set"]
+    (other,) = load["more_event_type_sets"]
+    assert whole["name"] is None and other["name"] == "Region 5" and whole["prefix"] != other["prefix"]
+    assert whole["category"] and other["category"] and whole["category"] != other["category"]
+    (part,) = plan["more_models"]
+    assert plan["event_types"]["create"] and part["event_types"]["create"]
+    assert all(e["value"].startswith(other["prefix"] + "_") for e in part["event_types"]["create"])
+    # no event type of the whole data model falls under the configurable model's prefix, nor the other way about
+    assert not any(e["value"].startswith(other["prefix"] + "_") for e in plan["event_types"]["create"])
+    assert not {e["value"] for e in plan["event_types"]["create"]} & {e["value"] for e in part["event_types"]["create"]}
+    assert [e["value"] for e in plan["event_categories"]["create"]] == [whole["category"]]
+    assert [e["value"] for e in part["event_categories"]["create"]] == [other["category"]]
+
+
+def test_a_plan_takes_the_whole_data_model_beside_a_configurable_model(smart_parquet, tmp_path, monkeypatch):
+    load = _plan(smart_parquet, tmp_path, monkeypatch, scope="datamodel", configurable_model=CM, event_type_set="Region 5",
+                 event_category="SMART", more_models=[{"configurable_model": None, "event_type_set": None, "event_category": "smart-alpha"}])
+    first = load["event_type_set"]
+    (beside,) = load["more_event_type_sets"]
+    assert beside["configurable_model"] is None and beside["label"] is None and beside["name"] is None
+    assert beside["category"] and beside["category"] != first["category"] and beside["prefix"] != first["prefix"]
+    (part,) = load["plan"]["more_models"]
+    assert part["event_types"]["create"] and not any(e["value"].startswith(first["prefix"] + "_") for e in part["event_types"]["create"])
+    assert [e["value"] for e in part["event_categories"]["create"]] == [beside["category"]]
+    assert all(e["value"].startswith(first["prefix"] + "_") for e in load["plan"]["event_types"]["create"])

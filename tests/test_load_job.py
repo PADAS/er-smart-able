@@ -988,14 +988,14 @@ MORE = [{"configurable_model": "def", "event_type_set": "Rangers East", "event_c
         {"configurable_model": "ghi", "event_type_set": "Science", "event_category": "mine"}]
 
 
-def _several(env, mode, status, differences=()):
+def _several(env, mode, status, differences=(), first=("abc", "Mobile", "SMART"), more=MORE):
     store, load_job, ds, site, tmp = env
     doc = store.get(ds)
     doc["export"][0]["configurable_models"] = [{"uuid": "abc", "label": "Mobile"}, {"uuid": "def", "label": "Rangers East"}, {"uuid": "ghi", "label": "Research"}]
     store.update(ds, export=doc["export"])
     id = _load(store, ds, site, status)
-    store.update_load(id, options={"language": "en", "configurable_model": "abc", "event_type_set": "Mobile", "event_category": "SMART",
-                                   "roster_group": "Rangers", "more_models": MORE})
+    store.update_load(id, options={"language": "en", "configurable_model": first[0], "event_type_set": first[1], "event_category": first[2],
+                                   "roster_group": "Rangers", "more_models": more})
     built = []
 
     def factory(**kw):
@@ -1038,6 +1038,47 @@ def test_a_plan_of_several_models_shows_each_model_and_names_it_on_its_findings(
     assert [d["value"] for d in plan["more_models"][1]["event_types"]["differ"]] == ["ghi_snare"]
     overwritten = [f for f in load["findings"] if f["code"] == "event_types_overwritten"]
     assert len(overwritten) == 1 and overwritten[0]["model"] == "Research"
+
+
+WHOLE = {"configurable_model": None, "event_type_set": None, "event_category": "smart-alpha"}
+
+
+def test_a_plan_takes_the_whole_data_model_beside_a_configurable_model(env):
+    load, built = _several(env, "plan", "planning", more=[WHOLE, MORE[1]])
+    assert load["status"] == "planned", load.get("error")
+    assert [m.built_with["options"]["configurable_model"] for m in built] == ["abc", None, "ghi"]
+    assert [m.built_with["ca_identifier"] for m in built] == ["SMART", "smart-alpha", "mine"]
+    whole = load["plan"]["more_models"][0]
+    # it has no name of its own: the pages name it
+    assert whole["configurable_model"] is None and whole["label"] is None and whole["event_type_set"]["name"] is None
+    assert [e["value"] for e in whole["event_types"]["create"]] == ["None_snare"]
+
+
+def test_the_whole_data_model_first_has_the_patrols_and_the_other_models_beside_it(env):
+    load, built = _several(env, "plan", "planning", first=(None, None, "smart-alpha"), more=[MORE[0]])
+    assert load["status"] == "planned", load.get("error")
+    assert [m.built_with["options"]["configurable_model"] for m in built] == [None, "def"]
+    assert built[0].built_with["bundle_dir"] is not None and built[0].calls.count("patrol_datamodel") == 1
+    assert load["plan"]["event_type_set"]["name"] is None and load["plan"]["more_models"][0]["label"] == "Rangers East"
+
+
+def test_findings_of_the_whole_data_model_as_another_model_are_marked(env):
+    differ = [{"value": "None_snare", "display": "Snare", "site_only": ["notes"], "smart_only": [], "changed": []}]
+    store, load_job, ds, site, tmp = env
+    doc = store.get(ds)
+    doc["export"][0]["configurable_models"] = [{"uuid": "abc", "label": "Mobile"}]
+    store.update(ds, export=doc["export"])
+    id = _load(store, ds, site, "planning")
+    store.update_load(id, options={"language": "en", "configurable_model": "abc", "event_type_set": "Mobile", "event_category": "SMART",
+                                   "roster_group": "Rangers", "more_models": [WHOLE]})
+
+    def factory(**kw):
+        return ModelFake(differences=differ if kw["options"]["configurable_model"] is None else ()).build(**kw)
+    load_job.Runner(store, id, "plan", work=tmp / "work", migration_factory=factory, check_token=lambda h, t: "ops", clock=Clock(),
+                    env={"LOAD_SOFT_DEADLINE_SECONDS": "100", "LOAD_MAX_CONTINUATIONS": "2"}).run()
+    load = store.get_load(id)
+    overwritten = [f for f in load["findings"] if f["code"] == "event_types_overwritten"]
+    assert len(overwritten) == 1 and overwritten[0].get("whole_model") is True and "model" not in overwritten[0]
 
 
 def test_a_load_of_one_model_has_no_other_models_in_its_plan(env):

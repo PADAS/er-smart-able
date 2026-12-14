@@ -125,6 +125,8 @@ pre.log { background: var(--er-ui-background-elevated-component-0); border: 1px 
 .ld-grid > .wide, .ld-grid > .dialog-foot { grid-column: 1 / -1; }
 .ld-grid select, .ld-grid input { width: 100%; box-sizing: border-box; min-width: 0; }
 .ld-more { margin: 0; min-width: 0; }
+.ld-more legend { padding: 0; }
+.ld-more legend .field-head { justify-content: flex-start; }
 .ld-more-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 6px 12px; align-items: center; margin: 4px 0; }
 .ld-more-row input[type="checkbox"] { width: auto; margin-right: 6px; }
 .plan-model { margin-top: 8px; }

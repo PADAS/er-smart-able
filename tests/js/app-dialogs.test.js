@@ -213,11 +213,13 @@ test('uploading again for a model dataset packs the .xml files under the dataset
 test('the default category of a model load is SMART, and smart-<set name> once the set has a name of its own', async () => {
   const { ctx, dom } = boot();
   await ctx.loadDialog(md, 'DEMO');
-  dom.querySelector('#ldCm').value = 'u1'; dom.querySelector('#ldCm').onchange();
-  assert.equal(dom.querySelector('#ldSet').value, 'Patrol'); assert.equal(dom.querySelector('#ldCategory').value, 'SMART');
-  dom.querySelector('#ldSet').value = 'Region 5'; dom.querySelector('#ldSet').oninput();
+  assert.equal(dom.querySelector('#ldModel0').checked, true, 'the base data model is ticked to begin with');
+  assert.equal(dom.querySelector('#ldCategory').value, 'smart-demo');
+  dom.querySelector('#ldModel0').checked = false; dom.querySelector('#ldModel0').onchange(); dom.querySelector('#ldModel1').checked = true; dom.querySelector('#ldModel1').onchange();
+  assert.equal(dom.querySelector('#ldModelSet1').value, 'Patrol'); assert.equal(dom.querySelector('#ldCategory').value, 'SMART');
+  dom.querySelector('#ldModelSet1').value = 'Region 5'; dom.querySelector('#ldModelSet1').oninput();
   assert.equal(dom.querySelector('#ldCategory').value, 'smart-region-5');
-  dom.querySelector('#ldSet').value = ' patrol '; dom.querySelector('#ldSet').oninput();
+  dom.querySelector('#ldModelSet1').value = ' patrol '; dom.querySelector('#ldModelSet1').oninput();
   assert.equal(dom.querySelector('#ldCategory').value, 'SMART');
   // names are compared as the server compares them (findings.set_category): Straße and STRASSE are one set
   assert.equal(ctx.defaultSetCategory('STRASSE', 'Straße'), 'SMART');
@@ -228,7 +230,7 @@ test('the model load dialog survives the add-a-site detour: what was chosen is k
   let detour = null;
   ctx.siteDialog = (onCreated, onCancel) => { detour = { onCreated, onCancel }; };
   await ctx.loadDialog(md, 'DEMO');
-  dom.querySelector('#ldLang').value = 'fr'; dom.querySelector('#ldCm').value = 'u1'; dom.querySelector('#ldCm').onchange();
+  dom.querySelector('#ldLang').value = 'fr'; dom.querySelector('#ldModel0').checked = false; dom.querySelector('#ldModel0').onchange(); dom.querySelector('#ldModel1').checked = true; dom.querySelector('#ldModel1').onchange();
   dom.querySelector('#ldExisting').value = 'update';
   dom.querySelector('#ldSite').value = '__add__'; dom.querySelector('#ldSite').onchange();
   assert.ok(detour, 'the add-a-site dialog opened');
@@ -238,9 +240,11 @@ test('the model load dialog survives the add-a-site detour: what was chosen is k
   let kept = null;
   ctx.loadDialog = (d, ca, k) => { kept = k; };
   detour.onCreated({ id: 's2' });
-  assert.equal(kept.site, 's2'); assert.equal(kept.ldLang, 'fr'); assert.equal(kept.ldCm, 'u1'); assert.equal(kept.ldSet, 'Patrol'); assert.equal(kept.ldExisting, 'update');
+  assert.equal(kept.site, 's2'); assert.equal(kept.ldLang, 'fr'); assert.equal(kept.ldExisting, 'update');
+  assert.deepEqual(JSON.parse(JSON.stringify(kept.ldModels)), [{ uuid: 'u1', set: 'Patrol' }]);
   assert.equal(kept.ldCategory, 'SMART'); assert.ok(!('ldScope' in kept) && !('ldRoster' in kept));
   await fresh.ctx.loadDialog(md, kept.ca, JSON.parse(JSON.stringify(kept)));
+  assert.equal(fresh.dom.querySelector('#ldModel0').checked, false); assert.equal(fresh.dom.querySelector('#ldModel1').checked, true);
   await fresh.dom.querySelector('#ldForm').onsubmit(submitEvent());
   const post = fresh.calls.find(c => c.method === 'POST');
   assert.deepEqual(post.body.options, { language: 'fr', configurable_model: 'u1', event_type_set: 'Patrol', event_category: 'SMART', existing_event_types: 'update' });
@@ -264,49 +268,95 @@ test('the upload dialog is titled by what is being uploaded, and the code\'s hin
 
 // ---- several configurable models in one load
 const several = { ...md, export: [{ ...md.export[0], configurable_models: [{ uuid: 'u1', label: 'Patrol' }, { uuid: 'u2', label: 'Rangers East' }, { uuid: 'u3', label: 'Research' }] }] };
-test('the dialog offers the area\'s other models once one is chosen, and sends the ticked ones with their set names', async () => {
+test('the dialog lists the base data model and every configurable model, and sends the ticked ones with their set names', async () => {
   const { ctx, dom, calls } = boot();
   await ctx.loadDialog(several, 'DEMO');
-  assert.equal(dom.querySelector('#ldMoreRow').hidden, true, 'no model chosen: the whole data model, and no others');
-  dom.querySelector('#ldCm').value = 'u2'; dom.querySelector('#ldCm').onchange();
-  assert.equal(dom.querySelector('#ldMoreRow').hidden, false);
-  const rows = dom.querySelector('#ldMore').innerHTML;
-  assert.match(rows, /Patrol/); assert.match(rows, /Research/); assert.doesNotMatch(rows, /Rangers East/);   // the chosen one is not offered again
-  assert.equal(dom.querySelector('#ldMoreSet1').value, 'Research'); assert.equal(dom.querySelector('#ldMoreSet1').hidden, true);
-  dom.querySelector('#ldMore1').checked = true; dom.querySelector('#ldMore1').onchange();
-  assert.equal(dom.querySelector('#ldMoreSet1').hidden, false);
-  dom.querySelector('#ldMoreSet1').value = ' Science '; dom.querySelector('#ldMoreSet1').oninput();
+  const rows = dom.querySelector('#ldModelList').innerHTML;
+  for (const name of ['Base data model', 'Patrol', 'Rangers East', 'Research']) assert.match(rows, new RegExp(name));
+  assert.doesNotMatch(rows, /id="ldModelSet0"/, 'the base data model has no event type set to name');
+  assert.equal(dom.querySelector('#ldModel0').checked, true); assert.equal(dom.querySelector('#ldModel2').checked, false);
+  assert.equal(dom.querySelector('#ldModelSet3').value, 'Research'); assert.equal(dom.querySelector('#ldModelSet3').hidden, true);
+  dom.querySelector('#ldModel3').checked = true; dom.querySelector('#ldModel3').onchange();
+  assert.equal(dom.querySelector('#ldModelSet3').hidden, false);
+  dom.querySelector('#ldModelSet3').value = ' Science '; dom.querySelector('#ldModelSet3').oninput();
+  dom.querySelector('#ldModel2').checked = true; dom.querySelector('#ldModel2').onchange();
   await dom.querySelector('#ldForm').onsubmit(submitEvent());
   const post = calls.find(c => c.method === 'POST');
-  assert.equal(post.body.options.configurable_model, 'u2');
-  assert.deepEqual(post.body.options.more_models, [{ configurable_model: 'u3', event_type_set: 'Science' }]);
+  // a model dataset has no history: the first ticked model is the load's first, here the base data model
+  assert.equal(dom.querySelector('#ldHistoryRow').hidden, true);
+  assert.equal(post.body.options.configurable_model, null); assert.equal(post.body.options.event_type_set, null);
+  assert.equal(post.body.options.event_category, 'smart-demo');
+  assert.deepEqual(post.body.options.more_models, [{ configurable_model: 'u2', event_type_set: 'Rangers East' }, { configurable_model: 'u3', event_type_set: 'Science' }]);
 });
-test('a tick stays with its model when the first model changes, and goes when no model is chosen', async () => {
+test('with nothing ticked the dialog asks for a model and sends nothing', async () => {
+  const { ctx, dom, calls, alerts } = boot();
+  await ctx.loadDialog(several, 'DEMO');
+  dom.querySelector('#ldModel0').checked = false; dom.querySelector('#ldModel0').onchange();
+  await dom.querySelector('#ldForm').onsubmit(submitEvent());
+  assert.deepEqual(alerts, ['Tick at least one model to load.']);
+  assert.equal(calls.filter(c => c.method === 'POST').length, 0);
+});
+test('one ticked model is a load of one model, as before', async () => {
   const { ctx, dom, calls } = boot();
   await ctx.loadDialog(several, 'DEMO');
-  dom.querySelector('#ldCm').value = 'u1'; dom.querySelector('#ldCm').onchange();
-  dom.querySelector('#ldMore1').checked = true; dom.querySelector('#ldMore1').onchange();   // Research
-  dom.querySelector('#ldCm').value = 'u2'; dom.querySelector('#ldCm').onchange();
-  assert.match(dom.querySelector('#ldMore').innerHTML, /id="ldMore1" checked/);   // Patrol, Research: Research still ticked
-  dom.querySelector('#ldCm').value = ''; dom.querySelector('#ldCm').onchange();
   await dom.querySelector('#ldForm').onsubmit(submitEvent());
-  assert.ok(!('more_models' in calls.find(c => c.method === 'POST').body.options));
+  const o = calls.find(c => c.method === 'POST').body.options;
+  assert.equal(o.configurable_model, null); assert.ok(!('more_models' in o));
 });
-test('the other models survive the add-a-site detour', async () => {
+// a backup dataset has patrols: several ticked models need one to record them against
+const backup = { id: 'b1', name: 'Backup', status: 'ready', export: [{ dir: 'ALPHA', ca_id: 'ALPHA', name: 'Alpha', patrols: 12, incidents: 0, languages: ['en'], default_language: 'en',
+  configurable_models: [{ uuid: 'u1', label: 'Patrol' }, { uuid: 'u2', label: 'Rangers East' }] }] };
+test('several ticked models of a load with patrols: the dialog asks which one the patrols are recorded against', async () => {
+  const { ctx, dom, calls } = boot();
+  await ctx.loadDialog(backup, 'ALPHA');
+  assert.equal(dom.querySelector('#ldHistoryRow').hidden, true, 'one model: nothing to choose');
+  dom.querySelector('#ldModel2').checked = true; dom.querySelector('#ldModel2').onchange();
+  assert.equal(dom.querySelector('#ldHistoryRow').hidden, false);
+  assert.match(dom.querySelector('#ldHistory').innerHTML, /<option value="" selected>Base data model<\/option><option value="u2">Rangers East<\/option>/);
+  assert.equal(dom.querySelector('#ldCategory').value, 'smart-alpha');
+  dom.querySelector('#ldHistory').value = 'u2'; dom.querySelector('#ldHistory').onchange();
+  assert.equal(dom.querySelector('#ldCategory').value, 'SMART', 'the category is the chosen model\'s');
+  // a data-model-only load has no patrols to record: the choice goes, and the first ticked model leads again
+  dom.querySelector('#ldScope').value = 'datamodel'; dom.querySelector('#ldScope').onchange();
+  assert.equal(dom.querySelector('#ldHistoryRow').hidden, true); assert.equal(dom.querySelector('#ldCategory').value, 'smart-alpha');
+  dom.querySelector('#ldScope').value = 'all'; dom.querySelector('#ldScope').onchange();
+  assert.equal(dom.querySelector('#ldHistoryRow').hidden, false); assert.equal(dom.querySelector('#ldCategory').value, 'SMART');
+  await dom.querySelector('#ldForm').onsubmit(submitEvent());
+  const o = calls.find(c => c.method === 'POST').body.options;
+  assert.equal(o.configurable_model, 'u2'); assert.equal(o.event_type_set, 'Rangers East'); assert.equal(o.event_category, 'SMART');
+  assert.deepEqual(o.more_models, [{ configurable_model: null }]);
+});
+test('unticking the model chosen for the patrols hands them to the first ticked one', async () => {
+  const { ctx, dom, calls } = boot();
+  await ctx.loadDialog(backup, 'ALPHA');
+  dom.querySelector('#ldModel1').checked = true; dom.querySelector('#ldModel1').onchange(); dom.querySelector('#ldModel2').checked = true; dom.querySelector('#ldModel2').onchange();
+  dom.querySelector('#ldHistory').value = 'u2'; dom.querySelector('#ldHistory').onchange();
+  dom.querySelector('#ldModel2').checked = false; dom.querySelector('#ldModel2').onchange();
+  assert.match(dom.querySelector('#ldHistory').innerHTML, /<option value="" selected>/);
+  await dom.querySelector('#ldForm').onsubmit(submitEvent());
+  const o = calls.find(c => c.method === 'POST').body.options;
+  assert.equal(o.configurable_model, null);
+  assert.deepEqual(o.more_models, [{ configurable_model: 'u1', event_type_set: 'Patrol' }]);
+});
+test('the ticked models and the one chosen for the patrols survive the add-a-site detour', async () => {
   const { ctx, dom } = boot();
   let detour = null, kept = null;
   ctx.siteDialog = (onCreated, onCancel) => { detour = { onCreated, onCancel }; };
-  await ctx.loadDialog(several, 'DEMO');
-  dom.querySelector('#ldCm').value = 'u1'; dom.querySelector('#ldCm').onchange();
-  dom.querySelector('#ldMore0').checked = true; dom.querySelector('#ldMore0').onchange();
-  dom.querySelector('#ldMoreSet0').value = 'East'; dom.querySelector('#ldMoreSet0').oninput();
+  await ctx.loadDialog(backup, 'ALPHA');
+  dom.querySelector('#ldModel1').checked = true; dom.querySelector('#ldModel1').onchange(); dom.querySelector('#ldModel2').checked = true; dom.querySelector('#ldModel2').onchange();
+  dom.querySelector('#ldModelSet2').value = 'East'; dom.querySelector('#ldModelSet2').oninput();
+  dom.querySelector('#ldHistory').value = 'u1'; dom.querySelector('#ldHistory').onchange();
   dom.querySelector('#ldSite').value = '__add__'; dom.querySelector('#ldSite').onchange();
   ctx.loadDialog = (d, ca, k) => { kept = k; };
   detour.onCreated({ id: 's2' });
-  assert.deepEqual(JSON.parse(JSON.stringify(kept.ldMore)), [{ uuid: 'u2', set: 'East' }]);
+  assert.deepEqual(JSON.parse(JSON.stringify(kept.ldModels)), [{ uuid: '', set: '' }, { uuid: 'u1', set: 'Patrol' }, { uuid: 'u2', set: 'East' }]);
+  assert.equal(kept.ldHistory, 'u1');
   const fresh = boot();
   fresh.ctx.siteDialog = () => {};
-  await fresh.ctx.loadDialog(several, kept.ca, JSON.parse(JSON.stringify(kept)));
+  await fresh.ctx.loadDialog(backup, kept.ca, JSON.parse(JSON.stringify(kept)));
+  assert.equal(fresh.dom.querySelector('#ldModelSet2').value, 'East');
   await fresh.dom.querySelector('#ldForm').onsubmit(submitEvent());
-  assert.deepEqual(fresh.calls.find(c => c.method === 'POST').body.options.more_models, [{ configurable_model: 'u2', event_type_set: 'East' }]);
+  const o = fresh.calls.find(c => c.method === 'POST').body.options;
+  assert.equal(o.configurable_model, 'u1'); assert.equal(o.event_category, 'SMART');
+  assert.deepEqual(o.more_models, [{ configurable_model: null }, { configurable_model: 'u2', event_type_set: 'East' }]);
 });

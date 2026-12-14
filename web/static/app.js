@@ -638,52 +638,57 @@ async function loadDialog(d, caId, keep) {
   if (!sites.length) return siteDialog(() => loadDialog(d, caId));
   const addSite = kept => siteDialog(site => loadDialog(d, kept.ca || caId, { ...kept, site: site.id }), () => loadDialog(d, kept.ca || caId, kept));
   let lastDefault = null, autoDm = false;
-  let more = [];   // the area's other configurable models: { uuid, label, on, set }, ticked and named in the dialog
+  // the models the area has to load: the base data model (uuid '') and each configurable model, ticked in the dialog,
+  // a configurable one with the name of its event type set. hist: the ticked model the reader chose for the history.
+  let rows = [], hist = null;
   const model = isModelDataset(d);   // its form has no "what to load", roster group or date window (loadFormBody)
+  const areaOf = () => d.export.find(e => e.dir === $('#ldCa').value) || d.export[0];
   const render = () => {
-    const ca = d.export.find(e => e.dir === $('#ldCa').value) || d.export[0];
+    const ca = areaOf();
     // an area with no patrols and no incidents has only its data model to load; leaving it for one with either undoes that choice
     if (!model) {   // a model dataset has its data model alone, and the form no choice of what to load
       if (!hasHistory(ca)) { $('#ldScope').value = 'datamodel'; autoDm = true; } else if (autoDm) { $('#ldScope').value = 'all'; autoDm = false; }
     }
-    setCategory(defaultEventCategory(ca.ca_id));   // what the server defaults to
     $('#ldLang').innerHTML = ca.languages.map(l => '<option' + (l === ca.default_language ? ' selected' : '') + '>' + esc(l) + '</option>').join('');
-    $('#ldCm').innerHTML = '<option value="">' + T('loadDialog.none') + '</option>' + ca.configurable_models.map(m => '<option value="' + esc(m.uuid) + '">' + esc(m.label) + '</option>').join('');
-    modelChanged();
+    // the base data model is ticked to begin with: a load of it alone is what a load is without a choice
+    rows = [{ uuid: '', label: t('loadDialog.baseModel'), on: true, set: '' }].concat(ca.configurable_models.map(m =>
+      ({ uuid: m.uuid, label: String(m.label || '').trim(), on: false, set: String(m.label || '').trim() })));   // the name whole, even past the field's limit: one cut short would be another set
+    hist = null;
+    renderModels();
   };
   // the category field follows the server's default until the reader types their own
   const setCategory = def => {
     if (lastDefault === null || $('#ldCategory').value === lastDefault) $('#ldCategory').value = def;
     lastDefault = def;
   };
-  const areaOf = () => d.export.find(e => e.dir === $('#ldCa').value) || d.export[0];
-  const modelLabel = () => { const m = areaOf().configurable_models.find(m => m.uuid === $('#ldCm').value); return m ? String(m.label || '') : ''; };
-  // a load with a configurable model has a set name: the model's, unless the reader changes it
-  const setChanged = () => {
-    const name = $('#ldSet').value.trim();
-    setCategory($('#ldCm').value && name ? defaultSetCategory(name, modelLabel()) : defaultEventCategory(areaOf().ca_id));
+  const ticked = () => rows.filter(x => x.on);
+  // several models and a history to load: one of them is the model the patrols and incidents are recorded against
+  const choosesHistory = () => !model && $('#ldScope').value !== 'datamodel' && ticked().length > 1;
+  // the load's first model: the one chosen for the history, else the first ticked. Its category is the form's.
+  const primary = () => { const on = ticked(); return (choosesHistory() && on.find(x => x.uuid === hist)) || on[0] || null; };
+  // what the server defaults the category to: the area's for the base data model, the set's for a configurable model
+  const defaultCategory = () => {
+    const p = primary(), name = p && p.uuid ? p.set.trim() : '';
+    return name ? defaultSetCategory(name, p.label) : defaultEventCategory(areaOf().ca_id);
   };
-  // the other models a load can take with the chosen one: a tick each, and a set name (the model's, as above) once ticked
-  const renderMore = () => {
-    const cm = $('#ldCm').value, was = new Map(more.map(x => [x.uuid, x]));
-    more = !cm ? [] : areaOf().configurable_models.filter(m => m.uuid !== cm).map(m => was.get(m.uuid) ||
-      { uuid: m.uuid, label: String(m.label || '').trim(), on: false, set: String(m.label || '').trim() });
-    $('#ldMoreRow').hidden = !more.length;
-    $('#ldMore').innerHTML = more.map((x, i) => '<div class="ld-more-row"><label><input type="checkbox" id="ldMore' + i + '"' + (x.on ? ' checked' : '') + '> ' + esc(x.label) + '</label>' +
-      '<input type="text" id="ldMoreSet' + i + '" maxlength="60" value="' + esc(x.set) + '" aria-label="' + esc(t('loadDialog.moreModelSet', { name: x.label })) + '"' + (x.on ? '' : ' hidden') + '></div>').join('');
-    more.forEach((x, i) => {
-      const box = $('#ldMore' + i), set = $('#ldMoreSet' + i);
-      box.checked = x.on; set.hidden = !x.on;
-      box.onchange = () => { x.on = !!box.checked; set.hidden = !x.on; };
-      set.oninput = () => { x.set = set.value; };
+  const modelsChanged = () => {
+    const on = ticked(), show = choosesHistory();
+    if (!on.some(x => x.uuid === hist)) hist = on.length ? on[0].uuid : null;
+    $('#ldHistoryRow').hidden = !show;
+    $('#ldHistory').innerHTML = on.map(x => '<option value="' + esc(x.uuid) + '"' + (x.uuid === hist ? ' selected' : '') + '>' + esc(x.label) + '</option>').join('');
+    if (hist !== null) $('#ldHistory').value = hist;
+    setCategory(defaultCategory());
+  };
+  const renderModels = () => {
+    $('#ldModelList').innerHTML = rows.map((x, i) => '<div class="ld-more-row"><label><input type="checkbox" id="ldModel' + i + '"' + (x.on ? ' checked' : '') + '> ' + esc(x.label) + '</label>' +
+      (x.uuid ? '<input type="text" id="ldModelSet' + i + '" maxlength="60" value="' + esc(x.set) + '" aria-label="' + esc(t('loadDialog.moreModelSet', { name: x.label })) + '"' + (x.on ? '' : ' hidden') + '>' : '') + '</div>').join('');
+    rows.forEach((x, i) => {
+      const box = $('#ldModel' + i), set = x.uuid ? $('#ldModelSet' + i) : null;
+      box.checked = x.on;
+      if (set) { set.value = x.set; set.hidden = !x.on; set.oninput = () => { x.set = set.value; setCategory(defaultCategory()); }; }
+      box.onchange = () => { x.on = !!box.checked; if (set) set.hidden = !x.on; modelsChanged(); };
     });
-  };
-  const modelChanged = () => {
-    const m = areaOf().configurable_models.find(m => m.uuid === $('#ldCm').value);
-    $('#ldSetRow').hidden = !m;
-    $('#ldSet').value = m ? String(m.label || '').trim() : '';   // whole, even past the field's limit: a name cut short would be another set
-    setChanged();
-    renderMore();
+    modelsChanged();
   };
   dialog(t('loadDialog.title', { name: d.name }), loadFormBody(d, sites));
   const hideHint = wireHints($('#ldForm'));
@@ -696,36 +701,43 @@ async function loadDialog(d, caId, keep) {
     if (dm) $('#ldScope').setAttribute('aria-describedby', 'ldScopeHint'); else $('#ldScope').removeAttribute('aria-describedby');
     hideHint();
   };
+  // a data-model-only load has no history to record against a model: the choice goes, and comes back with the history
+  const scopeAndModels = () => { scopeChanged(); modelsChanged(); };
   if (caId) $('#ldCa').value = caId;
   const ids = model ? ['ldCategory', 'ldExisting'] : ['ldRoster', 'ldCategory', 'ldExisting', 'ldScope', 'ldSince', 'ldUntil'];
   if (keep && keep.ca) $('#ldCa').value = keep.ca;
   render();
-  if (keep) { ids.forEach(i => { $('#' + i).value = keep[i]; }); $('#ldLang').value = keep.ldLang; $('#ldCm').value = keep.ldCm; $('#ldSetRow').hidden = !keep.ldCm; $('#ldSet').value = keep.ldSet || ''; if (keep.site) $('#ldSite').value = keep.site;
+  if (keep) { ids.forEach(i => { $('#' + i).value = keep[i]; }); $('#ldLang').value = keep.ldLang; if (keep.site) $('#ldSite').value = keep.site;
+    if (keep.ldModels) {
+      rows.forEach(x => { const k = keep.ldModels.find(k => k.uuid === x.uuid); x.on = !!k; if (k && x.uuid) x.set = k.set; });
+      hist = keep.ldHistory === undefined ? null : keep.ldHistory;
+      renderModels();
+    }
     // lastDefault is what the server would default to for the restored form, so a category the reader typed is still theirs
-    if (keep.ldCm && $('#ldSet').value.trim()) lastDefault = defaultSetCategory($('#ldSet').value.trim(), modelLabel());
-    const models = areaOf().configurable_models;
-    more = (keep.ldMore || []).filter(x => models.some(m => m.uuid === x.uuid)).map(x => ({ uuid: x.uuid, label: String(models.find(m => m.uuid === x.uuid).label || '').trim(), on: true, set: x.set }));
-    renderMore(); }
-  scopeChanged(); $('#ldCa').onchange = () => { render(); scopeChanged(); };
-  if (!model) $('#ldScope').onchange = scopeChanged;   // a model dataset's form has no "what to load"
-  $('#ldCm').onchange = modelChanged; $('#ldSet').oninput = setChanged;
+    $('#ldCategory').value = keep.ldCategory; lastDefault = defaultCategory(); }
+  scopeAndModels(); $('#ldCa').onchange = () => { render(); scopeAndModels(); };
+  if (!model) $('#ldScope').onchange = scopeAndModels;   // a model dataset's form has no "what to load"
+  $('#ldHistory').onchange = () => { hist = $('#ldHistory').value; setCategory(defaultCategory()); };
   let prevSite = $('#ldSite').value;
   $('#ldSite').onchange = () => {
     if ($('#ldSite').value !== '__add__') { prevSite = $('#ldSite').value; return; }
-    const kept = { ca: $('#ldCa').value, site: prevSite, ldLang: $('#ldLang').value, ldCm: $('#ldCm').value, ldSet: $('#ldSet').value };
+    const kept = { ca: $('#ldCa').value, site: prevSite, ldLang: $('#ldLang').value, ldHistory: hist };
     ids.forEach(i => { kept[i] = $('#' + i).value; });
-    kept.ldMore = more.filter(x => x.on).map(x => ({ uuid: x.uuid, set: x.set }));
+    kept.ldModels = ticked().map(x => ({ uuid: x.uuid, set: x.set }));
     addSite(kept);
   };
   $('#ldForm').onsubmit = async ev => {
     ev.preventDefault();
     const dm = model || $('#ldScope').value === 'datamodel', since = dm ? '' : $('#ldSince').value, until = dm ? '' : $('#ldUntil').value;
     if (since && until && since > until) return alert(t('loadDialog.windowBackwards'));
-    const options = { language: $('#ldLang').value, configurable_model: $('#ldCm').value || null, event_type_set: $('#ldCm').value ? $('#ldSet').value.trim() || null : null,
+    const first = primary();
+    if (!first) return alert(t('loadDialog.noModel'));
+    // the first model is sent as a load of one model sends it; the other ticked ones beside it, the base data model with no set
+    const options = { language: $('#ldLang').value, configurable_model: first.uuid || null, event_type_set: first.uuid ? first.set.trim() || null : null,
       event_category: $('#ldCategory').value.trim(), existing_event_types: $('#ldExisting').value };
-    // a model dataset's load is of its data model: the server sets the scope, and has no roster or window to take
-    const others = $('#ldCm').value ? more.filter(x => x.on).map(x => ({ configurable_model: x.uuid, event_type_set: x.set.trim() || null })) : [];
+    const others = ticked().filter(x => x !== first).map(x => x.uuid ? { configurable_model: x.uuid, event_type_set: x.set.trim() || null } : { configurable_model: null });
     if (others.length) options.more_models = others;
+    // a model dataset's load is of its data model: the server sets the scope, and has no roster or window to take
     if (!model) Object.assign(options, { roster_group: $('#ldRoster').value, scope: $('#ldScope').value, since: since || null, until: until || null });
     try {
       const l = await api('/api/datasets/' + d.id + '/loads', { method: 'POST', body: JSON.stringify({ ca_id: $('#ldCa').value, site_id: $('#ldSite').value, options: options }) });

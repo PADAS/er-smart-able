@@ -1,6 +1,6 @@
 # Carregar um conjunto de dados
 
-Uma carga coloca uma área de conservação de um conjunto de dados em um site. Inicie-a pela página do conjunto de dados com **Carregar no EarthRanger**, na **Visão geral**, ou em **Cargas** na barra lateral, escolhendo a área de conservação, o site, o idioma dos rótulos, um modelo configurável opcional, o grupo (a lista de guarda-parques) do qual os guarda-parques são escolhidos e a categoria de eventos.
+Uma carga coloca uma área de conservação de um conjunto de dados em um site. Inicie-a pela página do conjunto de dados com **Carregar no EarthRanger**, na **Visão geral**, ou em **Cargas** na barra lateral, escolhendo a área de conservação, o site, o idioma dos rótulos, os modelos para carregar, o grupo (a lista de guarda-parques) do qual os guarda-parques são escolhidos e a categoria de eventos.
 
 ## Primeiro o plano, depois a confirmação
 
@@ -44,7 +44,7 @@ As áreas de conservação que usam o mesmo modelo de dados compartilham os seus
 
 - **Sem modelo configurável**, cada carga no site grava o mesmo grupo de tipos de evento e de listas de opções.
 - **Com um modelo configurável**, as cargas com o mesmo nome de **grupo de tipos de evento** compartilham um só grupo. O nome é o do modelo configurável, a menos que você o altere. Dê outro nome para manter os tipos de evento de um modelo à parte dos de outro modelo com o mesmo nome. Dê um mesmo nome a dois modelos para reuni-los.
-- **Com vários modelos configuráveis** em uma carga, escolha o primeiro e marque os outros em **Outros modelos configuráveis para carregar**. Cada modelo recebe seu próprio grupo de tipos de evento e sua própria categoria de eventos, e o plano mostra os tipos de evento de cada modelo sob o nome do seu grupo. As patrulhas e os incidentes são registrados com os tipos de evento do primeiro modelo. Dentro de uma carga, cada modelo precisa de um nome de grupo próprio.
+- **Com vários modelos** em uma carga, marque cada um em **Modelos para carregar**: o modelo de dados base e qualquer um dos modelos configuráveis da área. Cada modelo recebe seus próprios tipos de evento e sua própria categoria de eventos, e o plano mostra os tipos de evento de cada modelo sob o seu nome. Quando a carga tem patrulhas ou incidentes, **Registrar patrulhas e incidentes com** escolhe o único modelo com cujos tipos de evento eles são registrados. Dentro de uma carga, cada modelo configurável precisa de um nome de grupo próprio.
 
 Uma carga só acrescenta a um grupo. Ela cria os tipos de evento e as opções de lista que faltam no site. O que ela faz com os que o site já tem depende da sua escolha (veja « Alterações feitas no site » abaixo). Nunca desativa uma opção nem um tipo de evento, e nunca move um tipo de evento para outra categoria. Por isso uma opção ou um tipo de evento removido do SMART continua ativo no site até que um administrador o desative ali.
 
@@ -80,7 +80,7 @@ Uma carga posterior no mesmo site pode ampliar o intervalo ou acrescentar as pat
 
 Uma carga de um conjunto de dados **Só o modelo de dados** tem uma única etapa, **Tipos de evento**. Ela cria os tipos de evento, suas opções de lista suspensa e a categoria de eventos, e nada mais: nada de tipos de patrulha, campos universais de patrulha, guarda-parques, escala ou patrulhas. A janela de carga não pergunta o que carregar, nem o grupo de guarda-parques nem as datas.
 
-- Uma carga pode usar vários modelos configuráveis: escolha um e marque os outros em **Outros modelos configuráveis para carregar**. Seis modelos podem ser uma só carga, cada um em seu próprio grupo de tipos de evento.
+- Uma carga pode usar vários modelos: marque-os em **Modelos para carregar**. Seis modelos configuráveis podem ser uma só carga, cada um em seu próprio grupo de tipos de evento.
 - Nada nos seus arquivos é alterado no caminho: os tipos de evento são criados a partir deles exatamente como você os enviou.
 - Um backup completo ou uma exportação de Área de Conservação da mesma área, enviada depois, é um **novo conjunto de dados**. A carga dele no mesmo site encontra os mesmos tipos de evento, desde que o nome do **grupo de tipos de evento** e a categoria de eventos fiquem como estão. Com **Deixá-los como estão** ela os mantém e cria só o que falta; o plano dela lista os que diferem. Se alguém der a uma das duas cargas outro nome de grupo ou outra categoria, o plano mostra os tipos de evento como novos: é o sinal para parar e conferir.
 

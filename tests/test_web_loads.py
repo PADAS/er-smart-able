@@ -505,6 +505,27 @@ def test_a_load_keeps_existing_event_types_unless_asked_to_update_them(client, l
         assert r.status_code == 400 and r.json()["code"] == "existing_event_types_invalid", bad
 
 
+def test_a_load_takes_the_whole_data_model_beside_configurable_models(client, launches):
+    app, c = client
+    store = app.get_store()
+    models = [{"uuid": "abc", "label": "Mobile"}, {"uuid": "def", "label": "Rangers East"}]
+    ds, site = _dataset(store, export=[{**EXPORT[0], "configurable_models": models}]), _site(store)
+    post = lambda **options: c.post(f"/api/datasets/{ds}/loads", json={"ca_id": "ALPHA", "site_id": site, "options": options})
+    # the whole data model first: patrols are recorded against it, and each configurable model has its set
+    r = post(more_models=[{"configurable_model": "abc"}, {"configurable_model": "def", "event_type_set": "East"}])
+    assert r.status_code == 201, r.text
+    o = r.json()["options"]
+    assert o["configurable_model"] is None and o["event_type_set"] is None and o["event_category"] == "smart-050500"
+    assert o["more_models"] == [{"configurable_model": "abc", "event_type_set": "Mobile", "event_category": "SMART"},
+                                {"configurable_model": "def", "event_type_set": "East", "event_category": "smart-east"}]
+    store.update_load(r.json()["id"], status="done")
+    # a configurable model first, and the whole data model beside it: no set, and the area's own category
+    r = post(configurable_model="def", more_models=[{"configurable_model": None}, {"configurable_model": "abc"}])
+    assert r.status_code == 201, r.text
+    assert r.json()["options"]["more_models"] == [{"configurable_model": None, "event_type_set": None, "event_category": "smart-050500"},
+                                                  {"configurable_model": "abc", "event_type_set": "Mobile", "event_category": "SMART"}]
+
+
 def test_a_load_made_before_the_choice_reads_as_an_update(client, launches):
     app, c = client
     store = app.get_store()
@@ -530,7 +551,9 @@ def test_a_load_takes_other_configurable_models_each_with_its_own_set(client, la
     assert r.status_code == 201 and "more_models" not in store.get_load(r.json()["id"])["options"]   # as a load of one model
     store.update_load(r.json()["id"], status="done")
     for options, code in (
-            (dict(more_models=[{"configurable_model": "def"}]), "more_models_without_model"),
+            (dict(more_models=[{"configurable_model": None}]), "model_repeated"),   # the whole data model, twice
+            (dict(configurable_model="abc", more_models=[{"configurable_model": None}, {"configurable_model": None}]), "model_repeated"),
+            (dict(configurable_model="abc", more_models=[{"configurable_model": None, "event_type_set": "Mine"}]), "set_without_model"),
             (dict(configurable_model="abc", more_models=[{"configurable_model": "abc"}]), "model_repeated"),
             (dict(configurable_model="abc", more_models=[{"configurable_model": "def"}, {"configurable_model": "def"}]), "model_repeated"),
             (dict(configurable_model="abc", more_models=[{"configurable_model": "nope"}]), "unknown_model"),
