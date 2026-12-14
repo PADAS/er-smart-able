@@ -55,6 +55,46 @@ def attachment_kinds(bundle_dir: Path) -> dict:
     return out
 
 
+def history_summary(bundle_dir: Path, manifest: dict, dmj: dict) -> dict:
+    """What a conservation area's history holds, for the load form to say what each choice would load:
+    how many observations each (waypoint's configurable model, category) has, the categories each
+    configurable model's forms hold, the names of the categories observed, and how many patrols have
+    no observation at all. A waypoint names its model in bundles made from SMART 8 by a current export;
+    `waypoint_models` says whether this one could."""
+    obs: dict = {}
+    total = bare = 0
+
+    def count(waypoints) -> int:
+        n = 0
+        for w in waypoints:
+            for g in w.get("observation_groups") or []:
+                for o in g.get("observations") or []:
+                    if o.get("category_hkey"):
+                        key = (w.get("configurable_model_uuid") or None, o["category_hkey"])
+                        obs[key] = obs.get(key, 0) + 1
+                        n += 1
+        return n
+    patrols, incidents = Path(bundle_dir) / "patrols.json", Path(bundle_dir) / "incidents.json"
+    if patrols.is_file():
+        for p in json.loads(patrols.read_text()).get("patrols") or []:
+            total += 1
+            bare += not count(w for leg in p.get("legs") or [] for w in leg.get("waypoints") or [])
+    if incidents.is_file():
+        count(json.loads(incidents.read_text()).get("incidents") or [])
+
+    def node_categories(nodes) -> set:
+        return {c for n in nodes or [] for c in ({n["category"]} if n.get("category") else set()) | node_categories(n.get("children"))}
+
+    def names(categories) -> dict:
+        return {k: v for c in categories or [] for k, v in ({c.get("hkey"): c.get("label")} | names(c.get("children"))).items()}
+    labels, observed = names(dmj.get("categories")), {h for _, h in obs}
+    return {"waypoint_models": "waypoints_with_model" in (manifest.get("counts") or {}),
+            "models": [{"uuid": c.get("uuid"), "categories": sorted(node_categories(c.get("nodes")))} for c in dmj.get("configurable_models", [])],
+            "labels": {h: labels.get(h) or h for h in sorted(observed)},
+            "observations": [[m, h, n] for (m, h), n in sorted(obs.items(), key=lambda kv: (kv[0][0] or "", kv[0][1]))],
+            "patrols": {"total": total, "without_observations": bare}}
+
+
 def describe_export(export_dir: Path) -> list:
     """One entry per conservation area that has a bundle, from its manifest
     and datamodel.json: what the load form needs to offer."""
@@ -78,7 +118,8 @@ def describe_export(export_dir: Path) -> list:
                     # the files the database lists, the patrols' and the incidents', and what they are
                     "attachments": counts.get("attachments", 0) + counts.get("incident_attachments", 0),
                     "attachment_kinds": attachment_kinds(manifest_path.parent),
-                    "timezone": (m.get("timezone") or {}).get("name")})
+                    "timezone": (m.get("timezone") or {}).get("name"),
+                    "history": history_summary(manifest_path.parent, m, dmj)})
     return out
 
 
