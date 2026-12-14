@@ -888,3 +888,75 @@ def test_a_plan_takes_the_whole_data_model_beside_a_configurable_model(smart_par
     assert part["event_types"]["create"] and not any(e["value"].startswith(first["prefix"] + "_") for e in part["event_types"]["create"])
     assert [e["value"] for e in part["event_categories"]["create"]] == [beside["category"]]
     assert all(e["value"].startswith(first["prefix"] + "_") for e in load["plan"]["event_types"]["create"])
+
+
+# ---- history routed by model, and the choice of what to load
+def _stamp(model):
+    """Every waypoint of the area's patrols was recorded with this configurable model (and the area has a second model)."""
+    def prepare(export: Path):
+        _second_model(export)
+        f = export / "ALPHA" / "bundle" / "patrols.json"
+        doc, n = json.loads(f.read_text()), 0
+        def walk(node):
+            nonlocal n
+            if isinstance(node, dict):
+                if "leg_day_uuid" in node and model:   # a patrol waypoint
+                    node["configurable_model_uuid"] = "-".join((model[:8], model[8:12], model[12:16], model[16:20], model[20:]))   # as the export writes it
+                    n += 1
+                for v in node.values():
+                    walk(v)
+            elif isinstance(node, list):
+                for v in node:
+                    walk(v)
+        walk(doc)
+        assert n or not model
+        f.write_text(json.dumps(doc))
+    return prepare
+
+
+def _routed(smart_parquet, tmp_path, monkeypatch, *, stamp=None, models=(CM,), skip=(), skip_first=(), empty=True):
+    load = _plan(smart_parquet, tmp_path, monkeypatch, prepare=_stamp(stamp), configurable_model=None, event_type_set=None,
+                 event_category="smart-alpha", history="by_model", skip_categories=list(skip_first), patrols_without_observations=empty,
+                 more_models=[{"configurable_model": m, "event_type_set": {CM: "Region 5", OTHER_CM: "Rangers East"}[m], "event_category": "SMART",
+                               "skip_categories": list(skip)} for m in models])
+    r = load["plan"]["routing"]
+    return load, r, {s["model"]: {k: s[k] for k in ("waypoint_model", "category", "base", "left_out")} for s in r["sets"]}
+
+
+def test_a_category_on_two_loaded_models_goes_to_the_base_data_model(smart_parquet, tmp_path, monkeypatch):
+    load, r, by = _routed(smart_parquet, tmp_path, monkeypatch, models=(CM, OTHER_CM))
+    # the area's two observations name no model; both configurable models have the animals category
+    assert by[None] == {"waypoint_model": 0, "category": 0, "base": 2, "left_out": 0}
+    assert by[CM]["category"] == 0 and by[OTHER_CM]["category"] == 0
+    assert [s["label"] for s in r["sets"]] == [None, "Alpha mobile model", "Rangers East"]
+    assert r["without_route"] == 0 and r["left_out"] == 0 and r["patrols_left_out"] == 0
+    assert load["plan"]["patrols"]["total"] == 2 and load["plan"]["patrols"]["events"] == 2
+    assert not [f for f in load["findings"] if f["code"] in ("observations_without_route", "observations_of_unloaded_model", "export_without_waypoint_models")]
+
+
+def test_an_observation_goes_to_the_model_its_waypoint_names_and_else_by_its_category(smart_parquet, tmp_path, monkeypatch):
+    # named: the model has the animals category, and not the threats one, which goes to the base data model
+    _, r, by = _routed(smart_parquet, tmp_path, monkeypatch, stamp=CM, models=(CM, OTHER_CM))
+    assert by[CM] == {"waypoint_model": 1, "category": 0, "base": 0, "left_out": 0} and by[None]["base"] == 1 and by[OTHER_CM]["waypoint_model"] == 0
+
+
+def test_an_unnamed_observation_goes_to_the_only_loaded_model_with_its_category(smart_parquet, tmp_path, monkeypatch):
+    _, r, by = _routed(smart_parquet, tmp_path, monkeypatch, models=(CM,))
+    assert by[CM] == {"waypoint_model": 0, "category": 1, "base": 0, "left_out": 0} and by[None]["base"] == 1
+
+
+def test_a_model_that_is_not_loaded_keeps_its_history_out_and_its_patrols_are_not_created(smart_parquet, tmp_path, monkeypatch):
+    load, r, by = _routed(smart_parquet, tmp_path, monkeypatch, stamp=OTHER_CM, models=(CM,))
+    assert r["left_out"] == 2 and all(v == {"waypoint_model": 0, "category": 0, "base": 0, "left_out": 0} for v in by.values())
+    assert r["left_out_models"] == [{"model": OTHER_CM, "observations": 2, "label": "Rangers East"}]
+    # the patrol that held them has nothing left; the patrol that never had an observation is still loaded
+    assert r["patrols_left_out"] == 1 and load["plan"]["patrols"]["total"] == 1 and load["plan"]["patrols"]["events"] == 0
+
+
+def test_a_category_can_be_left_out_and_so_can_the_patrols_with_no_observations(smart_parquet, tmp_path, monkeypatch):
+    load, r, by = _routed(smart_parquet, tmp_path, monkeypatch, models=(CM,), skip_first=["threats."], empty=False)
+    assert by[None] == {"waypoint_model": 0, "category": 0, "base": 0, "left_out": 1} and by[CM]["category"] == 1
+    assert r["left_out"] == 1 and r["patrols_left_out"] == 1
+    assert load["plan"]["patrols"]["total"] == 1 and load["plan"]["patrols"]["events"] == 1
+    # unticking a category leaves its history out; its event type is still created
+    assert any("threats" in e["value"] for e in load["plan"]["event_types"]["create"])
