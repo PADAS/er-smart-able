@@ -641,6 +641,10 @@ async function loadDialog(d, caId, keep) {
   // the models the area has to load: the base data model (uuid '') and each configurable model, ticked in the dialog,
   // a configurable one with the name of its event type set. hist: the ticked model the reader chose for the history.
   let rows = [], hist = null;
+  // with history by model (BY_MODEL in place of a model): each ticked model's categories as the area's export counts
+  // them, and those the reader unticked (a row's skip). An export made before it counted them has no such choice.
+  const BY_MODEL = '__by_model__';
+  let emptyPatrols = true, histChosen = false;   // until the reader chooses, history goes by model wherever it can
   const model = isModelDataset(d);   // its form has no "what to load", roster group or date window (loadFormBody)
   const areaOf = () => d.export.find(e => e.dir === $('#ldCa').value) || d.export[0];
   const render = () => {
@@ -653,7 +657,8 @@ async function loadDialog(d, caId, keep) {
     // the base data model is ticked to begin with: a load of it alone is what a load is without a choice
     rows = [{ uuid: '', label: t('loadDialog.baseModel'), on: true, set: '' }].concat(ca.configurable_models.map(m =>
       ({ uuid: m.uuid, label: String(m.label || '').trim(), on: false, set: String(m.label || '').trim() })));   // the name whole, even past the field's limit: one cut short would be another set
-    hist = null;
+    rows.forEach(x => { x.skip = new Set(); });
+    hist = null; emptyPatrols = true; histChosen = false;
     renderModels();
   };
   // the category field follows the server's default until the reader types their own
@@ -663,9 +668,12 @@ async function loadDialog(d, caId, keep) {
   };
   const ticked = () => rows.filter(x => x.on);
   // several models and a history to load: one of them is the model the patrols and incidents are recorded against
-  const choosesHistory = () => !model && $('#ldScope').value !== 'datamodel' && ticked().length > 1;
+  // can route history by model: the export says what each model holds, and a configurable model is ticked
+  const canRoute = () => !!areaOf().history && ticked().some(x => x.uuid);
+  const choosesHistory = () => !model && $('#ldScope').value !== 'datamodel' && (ticked().length > 1 || canRoute());
+  const byModel = () => choosesHistory() && canRoute() && hist === BY_MODEL;
   // the load's first model: the one chosen for the history, else the first ticked. Its category is the form's.
-  const primary = () => { const on = ticked(); return (choosesHistory() && on.find(x => x.uuid === hist)) || on[0] || null; };
+  const primary = () => { const on = ticked(); return (choosesHistory() && hist !== BY_MODEL && on.find(x => x.uuid === hist)) || on[0] || null; };
   // what the server defaults the category to: the area's for the base data model, the set's for a configurable model
   const defaultCategory = () => {
     const p = primary(), name = p && p.uuid ? p.set.trim() : '';
@@ -673,11 +681,50 @@ async function loadDialog(d, caId, keep) {
   };
   const modelsChanged = () => {
     const on = ticked(), show = choosesHistory();
-    if (!on.some(x => x.uuid === hist)) hist = on.length ? on[0].uuid : null;
+    const route = canRoute();
+    // by model is the choice to begin with wherever it can be made; a model that is no longer ticked hands the history on
+    if (route && !histChosen) hist = BY_MODEL;
+    else if (!(route && hist === BY_MODEL) && !on.some(x => x.uuid === hist)) hist = route ? BY_MODEL : on.length ? on[0].uuid : null;
     $('#ldHistoryRow').hidden = !show;
-    $('#ldHistory').innerHTML = on.map(x => '<option value="' + esc(x.uuid) + '"' + (x.uuid === hist ? ' selected' : '') + '>' + esc(x.label) + '</option>').join('');
+    $('#ldHistory').innerHTML = (route ? '<option value="' + BY_MODEL + '"' + (hist === BY_MODEL ? ' selected' : '') + '>' + esc(t('loadDialog.historyByModel')) + '</option>' : '') +
+      on.map(x => '<option value="' + esc(x.uuid) + '"' + (x.uuid === hist ? ' selected' : '') + '>' + esc(x.label) + '</option>').join('');
     if (hist !== null) $('#ldHistory').value = hist;
     setCategory(defaultCategory());
+    renderChoice();
+  };
+  // what each ticked model would take of the history, a tick per category; what the unticked models leave out
+  const renderChoice = () => {
+    const show = byModel(), box = $('#ldChoice');
+    if (!box) return;
+    box.hidden = !show;
+    if (!show) return;
+    const h = areaOf().history, plan = historyPlan(h, ticked().map(x => x.uuid));
+    const name = hkey => (h.labels || {})[hkey] || hkey;
+    rows.forEach(x => { x.cats = x.on ? Object.keys(plan.models[modelKey(x.uuid)] || {}).map(k => ({ hkey: k, label: name(k), n: plan.models[modelKey(x.uuid)][k] }))
+      .sort((a, b) => a.label.localeCompare(b.label)) : []; });
+    $('#ldChoiceList').innerHTML = rows.map((x, i) => !x.on ? '' : '<details class="ld-choice"><summary id="ldChoiceSum' + i + '"></summary>' +
+      (x.cats.length ? '<div class="row"><button type="button" class="ghost" id="ldChoiceAll' + i + '">' + esc(t('loadDialog.choiceAll')) + '</button>' +
+        '<button type="button" class="ghost" id="ldChoiceNone' + i + '">' + esc(t('loadDialog.choiceNone')) + '</button></div>' : '') +
+      '<div class="ld-choice-cats">' + x.cats.map((c, j) => '<label class="ld-choice-cat"><input type="checkbox" id="ldCat' + i + '_' + j + '"> ' + esc(c.label) +
+        ' <span class="tiny">' + esc(fmtNum(c.n)) + '</span></label>').join('') + '</div></details>').join('');
+    const summary = (x, i) => {
+      const on = x.cats.filter(c => !x.skip.has(c.hkey));
+      $('#ldChoiceSum' + i).textContent = t('loadDialog.choiceSummary', { name: x.label, on: fmtNum(on.length), total: fmtNum(x.cats.length), observations: fmtNum(on.reduce((n, c) => n + c.n, 0)) });
+    };
+    rows.forEach((x, i) => {
+      if (!x.on) return;
+      const set = (c, j, on) => { if (on) x.skip.delete(c.hkey); else x.skip.add(c.hkey); $('#ldCat' + i + '_' + j).checked = on; };
+      x.cats.forEach((c, j) => { const b = $('#ldCat' + i + '_' + j); b.checked = !x.skip.has(c.hkey); b.onchange = () => { set(c, j, !!b.checked); summary(x, i); }; });
+      if (x.cats.length) {
+        $('#ldChoiceAll' + i).onclick = () => { x.cats.forEach((c, j) => set(c, j, true)); summary(x, i); };
+        $('#ldChoiceNone' + i).onclick = () => { x.cats.forEach((c, j) => set(c, j, false)); summary(x, i); };
+      }
+      summary(x, i);
+    });
+    const empty = $('#ldEmptyPatrols');
+    empty.checked = emptyPatrols; empty.onchange = () => { emptyPatrols = !!empty.checked; };
+    $('#ldEmptyPatrolsLabel').textContent = t('loadDialog.emptyPatrols', { count: fmtNum(((h.patrols || {}).without_observations) || 0) });
+    $('#ldChoiceLeftOut').textContent = historyNotes(h, plan, rows.filter(x => !x.on));
   };
   const renderModels = () => {
     $('#ldModelList').innerHTML = rows.map((x, i) => '<div class="ld-more-row"><label><input type="checkbox" id="ldModel' + i + '"' + (x.on ? ' checked' : '') + '> ' + esc(x.label) + '</label>' +
@@ -709,21 +756,22 @@ async function loadDialog(d, caId, keep) {
   render();
   if (keep) { ids.forEach(i => { $('#' + i).value = keep[i]; }); $('#ldLang').value = keep.ldLang; if (keep.site) $('#ldSite').value = keep.site;
     if (keep.ldModels) {
-      rows.forEach(x => { const k = keep.ldModels.find(k => k.uuid === x.uuid); x.on = !!k; if (k && x.uuid) x.set = k.set; });
+      rows.forEach(x => { const k = keep.ldModels.find(k => k.uuid === x.uuid); x.on = !!k; if (k && x.uuid) x.set = k.set; x.skip = new Set((k && k.skip) || []); });
       hist = keep.ldHistory === undefined ? null : keep.ldHistory;
+      emptyPatrols = keep.ldEmptyPatrols !== false; histChosen = !!keep.ldHistoryChosen;
       renderModels();
     }
     // lastDefault is what the server would default to for the restored form, so a category the reader typed is still theirs
     $('#ldCategory').value = keep.ldCategory; lastDefault = defaultCategory(); }
   scopeAndModels(); $('#ldCa').onchange = () => { render(); scopeAndModels(); };
   if (!model) $('#ldScope').onchange = scopeAndModels;   // a model dataset's form has no "what to load"
-  $('#ldHistory').onchange = () => { hist = $('#ldHistory').value; setCategory(defaultCategory()); };
+  $('#ldHistory').onchange = () => { hist = $('#ldHistory').value; histChosen = true; setCategory(defaultCategory()); renderChoice(); };
   let prevSite = $('#ldSite').value;
   $('#ldSite').onchange = () => {
     if ($('#ldSite').value !== '__add__') { prevSite = $('#ldSite').value; return; }
-    const kept = { ca: $('#ldCa').value, site: prevSite, ldLang: $('#ldLang').value, ldHistory: hist };
+    const kept = { ca: $('#ldCa').value, site: prevSite, ldLang: $('#ldLang').value, ldHistory: hist, ldEmptyPatrols: emptyPatrols, ldHistoryChosen: histChosen };
     ids.forEach(i => { kept[i] = $('#' + i).value; });
-    kept.ldModels = ticked().map(x => ({ uuid: x.uuid, set: x.set }));
+    kept.ldModels = ticked().map(x => Object.assign({ uuid: x.uuid, set: x.set }, x.skip.size ? { skip: [...x.skip] } : {}));
     addSite(kept);
   };
   $('#ldForm').onsubmit = async ev => {
@@ -735,8 +783,12 @@ async function loadDialog(d, caId, keep) {
     // the first model is sent as a load of one model sends it; the other ticked ones beside it, the base data model with no set
     const options = { language: $('#ldLang').value, configurable_model: first.uuid || null, event_type_set: first.uuid ? first.set.trim() || null : null,
       event_category: $('#ldCategory').value.trim(), existing_event_types: $('#ldExisting').value };
-    const others = ticked().filter(x => x !== first).map(x => x.uuid ? { configurable_model: x.uuid, event_type_set: x.set.trim() || null } : { configurable_model: null });
+    // history by model: each ticked model takes its own, less the categories unticked under it (those it would take at all)
+    const routed = byModel(), skipOf = x => x.cats.filter(c => x.skip.has(c.hkey)).map(c => c.hkey);
+    const others = ticked().filter(x => x !== first).map(x => Object.assign(x.uuid ? { configurable_model: x.uuid, event_type_set: x.set.trim() || null } : { configurable_model: null },
+      routed ? { skip_categories: skipOf(x) } : {}));
     if (others.length) options.more_models = others;
+    if (routed) Object.assign(options, { history: 'by_model', skip_categories: skipOf(first), patrols_without_observations: emptyPatrols });
     // a model dataset's load is of its data model: the server sets the scope, and has no roster or window to take
     if (!model) Object.assign(options, { roster_group: $('#ldRoster').value, scope: $('#ldScope').value, since: since || null, until: until || null });
     try {

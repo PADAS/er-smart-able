@@ -360,3 +360,79 @@ test('the ticked models and the one chosen for the patrols survive the add-a-sit
   assert.equal(o.configurable_model, 'u1'); assert.equal(o.event_category, 'SMART');
   assert.deepEqual(o.more_models, [{ configurable_model: null }, { configurable_model: 'u2', event_type_set: 'East' }]);
 });
+
+// ---- history by model: an export that counts its history lets the reader route it and choose what to load
+const routed = { ...backup, export: [{ ...backup.export[0], history: { waypoint_models: true,
+  models: [{ uuid: 'u1', categories: ['a.', 'b.'] }, { uuid: 'u2', categories: ['b.', 'c.'] }], labels: { 'a.': 'Animals', 'b.': 'Bomas', 'c.': 'Camps', 'd.': 'Dams' },
+  observations: [[null, 'a.', 5], ['u1', 'a.', 7], ['u1', 'b.', 3], ['u2', 'b.', 2], [null, 'b.', 4], [null, 'c.', 1], [null, 'd.', 6]],
+  patrols: { total: 12, without_observations: 3 } } }] };
+const tick = (dom, id, on) => { dom.querySelector(id).checked = on; dom.querySelector(id).onchange(); };
+test('with a configurable model ticked, history goes by model: each model lists its categories, and the load sends what was unticked', async () => {
+  const { ctx, dom, calls } = boot();
+  await ctx.loadDialog(routed, 'ALPHA');
+  assert.equal(dom.querySelector('#ldHistoryRow').hidden, true); assert.equal(dom.querySelector('#ldChoice').hidden, true);
+  tick(dom, '#ldModel1', true);
+  assert.equal(dom.querySelector('#ldHistoryRow').hidden, false); assert.equal(dom.querySelector('#ldChoice').hidden, false);
+  assert.match(dom.querySelector('#ldHistory').innerHTML, /^<option value="__by_model__" selected>The model each observation belongs to<\/option><option value="">Base data model/);
+  assert.equal(dom.querySelector('#ldChoiceSum0').textContent, 'Base data model: 2 of 2 categories, 7 observations');
+  assert.equal(dom.querySelector('#ldChoiceSum1').textContent, 'Patrol: 2 of 2 categories, 19 observations');
+  assert.match(dom.querySelector('#ldChoiceList').innerHTML, /Animals <span class="tiny">12<\/span>/);
+  assert.equal(dom.querySelector('#ldCat1_0').checked, true);
+  assert.equal(dom.querySelector('#ldChoiceLeftOut').textContent, 'Not loaded: Rangers East (2 observations).');
+  assert.equal(dom.querySelector('#ldEmptyPatrolsLabel').textContent, 'Load patrols that have no observations (3)');
+  assert.equal(dom.querySelector('#ldEmptyPatrols').checked, true);
+  tick(dom, '#ldCat1_0', false);
+  assert.equal(dom.querySelector('#ldChoiceSum1').textContent, 'Patrol: 1 of 2 categories, 7 observations');
+  dom.querySelector('#ldChoiceNone0').onclick();
+  assert.equal(dom.querySelector('#ldChoiceSum0').textContent, 'Base data model: 0 of 2 categories, 0 observations');
+  dom.querySelector('#ldChoiceAll0').onclick(); tick(dom, '#ldCat0_1', false);   // Dams
+  tick(dom, '#ldEmptyPatrols', false);
+  await dom.querySelector('#ldForm').onsubmit(submitEvent());
+  const o = calls.find(c => c.method === 'POST').body.options;
+  assert.equal(o.history, 'by_model'); assert.equal(o.configurable_model, null);
+  assert.deepEqual(o.skip_categories, ['d.']);
+  assert.deepEqual(o.more_models, [{ configurable_model: 'u1', event_type_set: 'Patrol', skip_categories: ['a.'] }]);
+  assert.equal(o.patrols_without_observations, false);
+});
+test('ticking another model moves the history it would take, and what was unticked stays unticked', async () => {
+  const { ctx, dom } = boot();
+  await ctx.loadDialog(routed, 'ALPHA');
+  tick(dom, '#ldModel1', true); tick(dom, '#ldCat1_1', false);   // Bomas, under Patrol
+  tick(dom, '#ldModel2', true);
+  assert.equal(dom.querySelector('#ldHistory').value, '__by_model__');
+  // Bomas is now on two ticked models: the unmarked ones go to the base data model
+  assert.equal(dom.querySelector('#ldChoiceSum1').textContent, 'Patrol: 1 of 2 categories, 12 observations');
+  assert.equal(dom.querySelector('#ldCat1_1').checked, false);
+  assert.equal(dom.querySelector('#ldChoiceSum2').textContent, 'Rangers East: 2 of 2 categories, 3 observations');
+  assert.equal(dom.querySelector('#ldChoiceLeftOut').textContent, '');
+});
+test('history can still be recorded against one model: nothing is routed and no choice is sent', async () => {
+  const { ctx, dom, calls } = boot();
+  await ctx.loadDialog(routed, 'ALPHA');
+  tick(dom, '#ldModel1', true);
+  dom.querySelector('#ldHistory').value = 'u1'; dom.querySelector('#ldHistory').onchange();
+  assert.equal(dom.querySelector('#ldChoice').hidden, true);
+  await dom.querySelector('#ldForm').onsubmit(submitEvent());
+  const o = calls.find(c => c.method === 'POST').body.options;
+  assert.ok(!('history' in o)); assert.ok(!('skip_categories' in o)); assert.ok(!('patrols_without_observations' in o));
+  assert.equal(o.configurable_model, 'u1'); assert.deepEqual(o.more_models, [{ configurable_model: null }]);
+});
+test('the history choice survives the add-a-site detour', async () => {
+  const { ctx, dom } = boot();
+  let detour = null, kept = null;
+  ctx.siteDialog = (onCreated, onCancel) => { detour = { onCreated, onCancel }; };
+  await ctx.loadDialog(routed, 'ALPHA');
+  tick(dom, '#ldModel1', true); tick(dom, '#ldCat1_0', false); tick(dom, '#ldEmptyPatrols', false);
+  dom.querySelector('#ldSite').value = '__add__'; dom.querySelector('#ldSite').onchange();
+  ctx.loadDialog = (d, ca, k) => { kept = k; };
+  detour.onCreated({ id: 's2' });
+  const fresh = boot();
+  fresh.ctx.siteDialog = () => {};
+  await fresh.ctx.loadDialog(routed, kept.ca, JSON.parse(JSON.stringify(kept)));
+  assert.equal(fresh.dom.querySelector('#ldHistory').value, '__by_model__');
+  assert.equal(fresh.dom.querySelector('#ldCat1_0').checked, false); assert.equal(fresh.dom.querySelector('#ldEmptyPatrols').checked, false);
+  await fresh.dom.querySelector('#ldForm').onsubmit(submitEvent());
+  const o = fresh.calls.find(c => c.method === 'POST').body.options;
+  assert.deepEqual(o.more_models, [{ configurable_model: 'u1', event_type_set: 'Patrol', skip_categories: ['a.'] }]);
+  assert.equal(o.patrols_without_observations, false);
+});

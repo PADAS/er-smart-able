@@ -316,6 +316,41 @@ function browseLink(d) {
 // offers "the data model only" by itself to an area with neither, as the server does (no_patrols).
 function hasHistory(e) { return !!(e && (e.patrols || e.incidents)); }
 
+// ---- history by model: what a load would take, before any plan. `history` is the area's export summary
+// (web/job.py history_summary): the observations by (waypoint's configurable model, category) and the
+// categories each configurable model's forms hold. `tickedUuids` are the ticked models, '' the base data
+// model. The rule is the load's own (er-smart-sync event_type_routes): the waypoint's model when it is ticked
+// and has the category; else the only ticked configurable model that has it; else the base data model. A
+// waypoint of a model that is not ticked is left out. The site decides in the end, and the plan says so.
+function modelKey(uuid) { return String(uuid || '').replace(/-/g, '').toLowerCase(); }
+function historyPlan(history, tickedUuids) {
+  var known = ((history || {}).models || []).map(function (m) { return { key: modelKey(m.uuid), cats: new Set(m.categories || []) }; });
+  var ticked = tickedUuids.map(modelKey), base = ticked.indexOf('') >= 0;
+  var conf = known.filter(function (m) { return ticked.indexOf(m.key) >= 0; });
+  var out = { models: {}, leftOut: {}, noType: 0 };   // models: a ticked model's key -> {category hkey: observations}
+  ticked.forEach(function (k) { out.models[k] = {}; });
+  ((history || {}).observations || []).forEach(function (row) {
+    var m = modelKey(row[0]), h = row[1], n = row[2], dest = null;
+    if (m && ticked.indexOf(m) < 0 && known.some(function (x) { return x.key === m; })) { out.leftOut[m] = (out.leftOut[m] || 0) + n; return; }
+    var own = conf.find(function (x) { return x.key === m && x.cats.has(h); });
+    var having = conf.filter(function (x) { return x.cats.has(h); });
+    if (own) dest = own.key; else if (having.length === 1) dest = having[0].key; else if (base) dest = '';
+    if (dest === null) { out.noType += n; return; }
+    out.models[dest][h] = (out.models[dest][h] || 0) + n;
+  });
+  return out;
+}
+
+// What a load by model leaves behind, as plain text: the history of each model that is not ticked (`unticked`:
+// rows with uuid and label), the observations no ticked model has an event type for, and an export too old to say.
+function historyNotes(history, plan, unticked) {
+  var lines = unticked.filter(function (x) { return plan.leftOut[modelKey(x.uuid)]; })
+    .map(function (x) { return t('loadDialog.choiceLeftOut', { name: x.label, count: fmtNum(plan.leftOut[modelKey(x.uuid)]) }); });
+  if (plan.noType) lines.push(t('loadDialog.choiceNoType', { count: fmtNum(plan.noType) }));
+  if (!history.waypoint_models) lines.push(t('loadDialog.choiceOldExport'));
+  return lines.join(' ');
+}
+
 // ---- the load dialog's form. app.js fills the language and configurable model lists from the chosen area.
 // A model dataset has one area, nothing but its data model to load, and no rangers: the form says what the
 // load creates, and has no area list, no "what to load", no roster group and no date window. When the area
@@ -340,6 +375,11 @@ function loadFormBody(d, sites) {
     // which of several ticked models the patrols and incidents are recorded against: only a load that has both to choose
     '<div id="ldHistoryRow" class="ld-grid wide" hidden>' + field('loadDialog.history', 'ldHistory', '<select id="ldHistory" aria-describedby="ldHistoryHint"></select>', 'ldHistoryHint', 'load-sets', true) +
     hint('ldHistoryHint', T('loadDialog.historyHint')) + '</div>' +
+    // with history by model: which of each ticked model's categories to load the history of. The dialog fills it (app.js).
+    '<fieldset id="ldChoice" class="wide ld-more" hidden><legend><span class="field-head">' + T('loadDialog.choice') + '</span></legend>' +
+      '<p class="tiny">' + T('loadDialog.choiceNote') + '</p><div id="ldChoiceList"></div>' +
+      '<label class="ld-choice-cat"><input type="checkbox" id="ldEmptyPatrols"> <span id="ldEmptyPatrolsLabel"></span></label>' +
+      '<p class="tiny" id="ldChoiceLeftOut"></p></fieldset>' +
     (model ? '' : field('loadDialog.roster', 'ldRoster', '<input type="text" id="ldRoster" placeholder="' + T('loadDialog.rosterPlaceholder') + '" aria-describedby="ldRosterHint">', 'ldRosterHint', 'load-roster', true) +
       hint('ldRosterHint', T('loadDialog.rosterHint'))) +
     field('loadDialog.category', 'ldCategory', '<input type="text" id="ldCategory" maxlength="30" pattern="[A-Za-z0-9_\\-]{2,30}" required aria-describedby="ldCategoryHint">', 'ldCategoryHint', 'load-category') +
