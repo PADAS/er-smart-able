@@ -128,6 +128,14 @@ Un avertissement. Chaque événement importé nomme la personne qui l'a rapport�
 
 Un avertissement. smart-able a noté des choses au sujet des données en écrivant le lot. Elles sont listées dans le manifeste du lot et expliquées dans *SMART data quirks* (les particularités des données SMART, en anglais).
 
+### Catégories observées n'ont aucun type d'événement parmi les modèles de ce chargement {#finding-observations_without_route}
+
+Elles sont listées avec le nombre d'observations de chacune. Cela n'arrête pas le chargement. Leurs observations ne sont pas importées. Pour les importer, faites un nouveau plan en cochant le modèle de données de base.
+
+### Modèles configurables ayant enregistré des observations ne sont pas dans ce jeu de données {#finding-observations_of_unloaded_model}
+
+Le plan liste chacun avec le nombre d'observations qu'il a enregistrées. Rien à faire. Le modèle a probablement été supprimé dans SMART. Chacune de ses observations va au seul modèle du chargement qui possède sa catégorie, sinon au modèle de données de base.
+
 ## Import
 
 ### Des patrouilles n'ont pas pu être importées {#finding-patrols_failed}
@@ -153,3 +161,7 @@ Il a été demandé au chargement de mettre à jour depuis SMART les types d'év
 ### Il manque à des types d'événement du site des champs que cette zone de conservation enregistre {#finding-event_types_missing_fields}
 
 Le chargement laisse tels quels les types d'événement que le site a déjà, et le modèle SMART de cette zone de conservation a des champs que certains d'entre eux n'ont pas. Le plan indique ces champs pour chaque type d'événement. Le chargement ne les ajoute pas. Ajoutez les champs aux types d'événement sur le site, ou faites un nouveau plan et choisissez « Les mettre à jour depuis SMART », ce qui remplace le nom et les champs de chaque type d'événement par ceux de SMART.
+
+### L'export de ce jeu de données n'indique pas quel modèle configurable a enregistré chaque waypoint {#finding-export_without_waypoint_models}
+
+Chaque observation va au seul modèle choisi qui possède sa catégorie, sinon au modèle de données de base. Pour les attribuer selon le modèle qui a enregistré chaque waypoint, extrayez de nouveau le jeu de données et faites un nouveau plan.

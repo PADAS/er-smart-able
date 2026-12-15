@@ -233,7 +233,49 @@ def test_describe_export_reads_each_bundle_manifest(tmp_path):
                     "observations": 64,   # the patrols' observations and the incidents' together
                     # the files of both, by kind: of a waypoint, an incident and their observations
                     "attachments": 8, "attachment_kinds": {"image": 3, "audio": 1, "pdf": 1, "word": 1, "other": 2},
-                    "timezone": "Asia/Manila"}]
+                    "timezone": "Asia/Manila",
+                    # the fake's observations name no category, and its manifest predates waypoint models
+                    "history": {"waypoint_models": False, "models": [{"uuid": "abc", "categories": []}], "labels": {}, "observations": [],
+                                "patrols": {"total": 1, "without_observations": 1}}}]
+
+
+def test_describe_export_counts_the_history_by_model_and_category(tmp_path):
+    """What the load form needs to say how many observations each model's categories would take."""
+    sys.path.insert(0, str(ROOT / "web"))
+    job = importlib.import_module("job")
+    root = _fake_export(tmp_path / "export")
+    b = root / "ALPHA" / "bundle"
+    m = json.loads((b / "manifest.json").read_text()); m["counts"]["waypoints_with_model"] = 2
+    (b / "manifest.json").write_text(json.dumps(m))
+    herders = "aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa"
+    obs = lambda *hkeys: [{"observations": [{"category_hkey": h} for h in hkeys]}]
+    (b / "patrols.json").write_text(json.dumps({"patrols": [
+        {"legs": [{"waypoints": [{"configurable_model_uuid": herders, "observation_groups": obs("water.", "boma.", "water.")},
+                                 {"configurable_model_uuid": herders, "observation_groups": []}]}]},
+        {"legs": [{"waypoints": [{"observation_groups": obs("water.")}]}, {"waypoints": []}]},
+        {"legs": [{"waypoints": []}]}]}))
+    (b / "incidents.json").write_text(json.dumps({"incidents": [{"configurable_model_uuid": None, "observation_groups": obs("fire.")}]}))
+    (root / "ALPHA" / "datamodel.json").write_text(json.dumps({
+        "categories": [{"hkey": "water.", "label": "Water", "children": []},
+                       {"hkey": "livestock.", "label": "Livestock", "children": [{"hkey": "boma.", "label": "Boma", "children": []}]},
+                       {"hkey": "fire.", "label": "Fire", "children": []}, {"hkey": "unused.", "label": "Unused", "children": []}],
+        "configurable_models": [{"uuid": "AAAAAAAA11114111811100000000AAAA".lower(), "label": "Herders", "nodes": [
+            {"label": "Group", "category": None, "children": [{"label": "Water point", "category": "water.", "children": []}]},
+            {"label": "Boma", "category": "boma.", "children": []}]}]}))
+    (h,) = [e["history"] for e in job.describe_export(root)]
+    assert h == {"waypoint_models": True,
+                 "models": [{"uuid": "aaaaaaaa11114111811100000000aaaa", "categories": ["boma.", "water."]}],
+                 "labels": {"boma.": "Boma", "fire.": "Fire", "water.": "Water"},   # of the categories observed
+                 "observations": [{"model": None, "category": "fire.", "n": 1}, {"model": None, "category": "water.", "n": 1},
+                                  {"model": herders, "category": "boma.", "n": 1}, {"model": herders, "category": "water.", "n": 2}],
+                 "patrols": {"total": 3, "without_observations": 1}}
+    # Firestore, where a dataset's export entry is kept, takes no list straight inside a list
+    def no_list_in_a_list(node):
+        if isinstance(node, list):
+            assert not any(isinstance(x, list) for x in node), node
+        for x in (node.values() if isinstance(node, dict) else node if isinstance(node, list) else []):
+            no_list_in_a_list(x)
+    no_list_in_a_list(job.describe_export(root))
 
 
 def test_put_export_publishes_every_ca_and_not_the_staging_dir(client, tmp_path):

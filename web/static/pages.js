@@ -316,6 +316,41 @@ function browseLink(d) {
 // offers "the data model only" by itself to an area with neither, as the server does (no_patrols).
 function hasHistory(e) { return !!(e && (e.patrols || e.incidents)); }
 
+// ---- history by model: what a load would take, before any plan. `history` is the area's export summary
+// (web/job.py history_summary): the observations by waypoint's configurable model and category ({model, category, n}) and the
+// categories each configurable model's forms hold. `tickedUuids` are the ticked models, '' the base data
+// model. The rule is the load's own (er-smart-sync event_type_routes): the waypoint's model when it is ticked
+// and has the category; else the only ticked configurable model that has it; else the base data model. A
+// waypoint of a model that is not ticked is left out. The site decides in the end, and the plan says so.
+function modelKey(uuid) { return String(uuid || '').replace(/-/g, '').toLowerCase(); }
+function historyPlan(history, tickedUuids) {
+  var known = ((history || {}).models || []).map(function (m) { return { key: modelKey(m.uuid), cats: new Set(m.categories || []) }; });
+  var ticked = tickedUuids.map(modelKey), base = ticked.indexOf('') >= 0;
+  var conf = known.filter(function (m) { return ticked.indexOf(m.key) >= 0; });
+  var out = { models: {}, leftOut: {}, noType: 0 };   // models: a ticked model's key -> {category hkey: observations}
+  ticked.forEach(function (k) { out.models[k] = {}; });
+  ((history || {}).observations || []).forEach(function (row) {
+    var m = modelKey(row.model), h = row.category, n = row.n, dest = null;
+    if (m && ticked.indexOf(m) < 0 && known.some(function (x) { return x.key === m; })) { out.leftOut[m] = (out.leftOut[m] || 0) + n; return; }
+    var own = conf.find(function (x) { return x.key === m && x.cats.has(h); });
+    var having = conf.filter(function (x) { return x.cats.has(h); });
+    if (own) dest = own.key; else if (having.length === 1) dest = having[0].key; else if (base) dest = '';
+    if (dest === null) { out.noType += n; return; }
+    out.models[dest][h] = (out.models[dest][h] || 0) + n;
+  });
+  return out;
+}
+
+// What a load by model leaves behind, as plain text: the history of each model that is not ticked (`unticked`:
+// rows with uuid and label), and an export too old to say. (The base data model is always in such a load, so every
+// observation has an event type to go to.)
+function historyNotes(history, plan, unticked) {
+  var lines = unticked.filter(function (x) { return plan.leftOut[modelKey(x.uuid)]; })
+    .map(function (x) { return t('loadDialog.choiceLeftOut', { name: x.label, count: fmtNum(plan.leftOut[modelKey(x.uuid)]) }); });
+  if (!history.waypoint_models) lines.push(t('loadDialog.choiceOldExport'));
+  return lines.join(' ');
+}
+
 // ---- the load dialog's form. app.js fills the language and configurable model lists from the chosen area.
 // A model dataset has one area, nothing but its data model to load, and no rangers: the form says what the
 // load creates, and has no area list, no "what to load", no roster group and no date window. When the area
@@ -334,12 +369,17 @@ function loadFormBody(d, sites) {
     // configurable model the name of its event type set. The dialog fills ldModelList (app.js).
     '<fieldset id="ldModels" class="wide ld-more" aria-describedby="ldCmHint"><legend><span class="field-head">' + T('loadDialog.models') +
       hintButton('loadDialog.models', 'ldCmHint', 'load-sets') + '</span></legend>' +
-      '<div id="ldModelList"></div><p class="tiny">' + T('loadDialog.modelsNote') + '</p></fieldset>' +
+      '<div id="ldModelList"></div><p class="tiny" id="ldBaseNote" hidden></p><p class="tiny">' + T('loadDialog.modelsNote') + '</p></fieldset>' +
     hint('ldCmHint', T('loadDialog.modelHint')) +
     (langHint ? '<p id="ldLangHint" class="tiny wide">' + T('loadDialog.modelLanguageHint') + '</p>' : '') +
     // which of several ticked models the patrols and incidents are recorded against: only a load that has both to choose
     '<div id="ldHistoryRow" class="ld-grid wide" hidden>' + field('loadDialog.history', 'ldHistory', '<select id="ldHistory" aria-describedby="ldHistoryHint"></select>', 'ldHistoryHint', 'load-sets', true) +
     hint('ldHistoryHint', T('loadDialog.historyHint')) + '</div>' +
+    // with history by model: which of each ticked model's categories to load the history of. The dialog fills it (app.js).
+    '<fieldset id="ldChoice" class="wide ld-more" hidden><legend><span class="field-head">' + T('loadDialog.choice') + '</span></legend>' +
+      '<p class="tiny">' + T('loadDialog.choiceNote') + '</p><div id="ldChoiceList"></div>' +
+      '<label class="ld-choice-cat"><input type="checkbox" id="ldEmptyPatrols"> <span id="ldEmptyPatrolsLabel"></span></label>' +
+      '<p class="tiny" id="ldChoiceLeftOut"></p></fieldset>' +
     (model ? '' : field('loadDialog.roster', 'ldRoster', '<input type="text" id="ldRoster" placeholder="' + T('loadDialog.rosterPlaceholder') + '" aria-describedby="ldRosterHint">', 'ldRosterHint', 'load-roster', true) +
       hint('ldRosterHint', T('loadDialog.rosterHint'))) +
     field('loadDialog.category', 'ldCategory', '<input type="text" id="ldCategory" maxlength="30" pattern="[A-Za-z0-9_\\-]{2,30}" required aria-describedby="ldCategoryHint">', 'ldCategoryHint', 'load-category') +
@@ -503,6 +543,7 @@ function loadFacts(l) {
     (o.more_models || []).length && !o.configurable_model ? t('load.baseModel') : '',
     (o.more_models || []).some(x => !x.configurable_model) ? t('load.andBaseModel') : '',
     (o.more_models || []).some(x => x.configurable_model) ? t('load.moreSets', { value: o.more_models.filter(x => x.configurable_model).map(x => x.event_type_set).join(', ') }) : '',   // set.name: a load made before set names has no option, and the job gave it the model's
+    o.history === 'by_model' ? t('load.historyByModel') : '',
     o.existing_event_types === 'keep' ? t('load.existingKeep') : o.existing_event_types === 'update' ? t('load.existingUpdate') : '',
     l.owner_email ? (l.created_at ? t('load.startedByWhen', { who: l.owner_email, when: fmtWhen(l.created_at) }) : t('load.startedBy', { who: l.owner_email })) : ''].filter(Boolean);
 }
@@ -764,6 +805,18 @@ function renderPlan(plan, modelOnly) {
   const eventTypes = modelPart(plan, others.length ? setName(plan) : '') +
     others.map(part => modelPart({ ...part, existing_event_types: plan.existing_event_types }, setName(part))).join('');
   if (modelOnly) return eventTypes;
+  // history routed by model: how many observations each model takes and by which rule, and what the choice leaves out
+  const routingTable = r => {
+    if (!r || !Array.isArray(r.sets)) return '';
+    const n = v => '<td>' + esc(fmtNum(v || 0)) + '</td>', only = (name, v) => '<tr><td>' + name + '</td><td></td><td></td><td></td>' + n(v) + '</tr>';
+    const gone = (r.patrols_left_out || 0) + (r.incidents_left_out || 0);
+    return '<div><b>' + T('plan.routing') + '</b><table class="routing"><thead><tr><th>' + T('plan.routingModel') + '</th><th>' + T('plan.routingOwn') + '</th><th>' + T('plan.routingCategory') +
+      '</th><th>' + T('plan.routingBase') + '</th><th>' + T('plan.routingLeftOut') + '</th></tr></thead><tbody>' +
+      r.sets.map(x => '<tr><td>' + (x.model ? esc(x.label || x.model) : T('plan.baseModel')) + '</td>' + n(x.waypoint_model) + n(x.category) + n(x.base) + n(x.left_out) + '</tr>').join('') +
+      (r.left_out_models || []).map(x => only(esc(x.label || x.model) + ' <span class="tiny">' + T('plan.routingNotLoaded') + '</span>', x.observations)).join('') +
+      '</tbody></table>' +
+      (gone ? '<span class="tiny">' + T('plan.routingGone', { patrols: fmtNum(r.patrols_left_out || 0), incidents: fmtNum(r.incidents_left_out || 0) }) + '</span>' : '') + '</div>';
+  };
   return eventTypes + group(T('plan.patrolTypes'), plan.patrol_types) +
     '<div><b>' + T('plan.universalFields') + '</b> ' + esc(plan.universal_patrol_fields) + '</div>' + group(T('plan.choices'), plan.choices) + group(T('plan.subjects'), plan.subjects, { noIdOnCreate: true }) +
     '<div><b>' + T('plan.roster') + '</b> ' + rosterAdd + '</div>' +
@@ -771,5 +824,6 @@ function renderPlan(plan, modelOnly) {
     '<div><b>' + T('plan.patrols') + '</b> ' + patrolsLine(p) + '</div>') +
     // independent incidents: only in the plan of an area that has some in the window
     (inc ? '<div><b>' + T('plan.incidents') + '</b> ' + T(inc.already_done ? 'plan.incidentsDone' : 'plan.incidentsLine',
-      { total: fmtNum(inc.total || 0), done: fmtNum(inc.already_done || 0) }, { events: tn('units.observations', inc.events || 0) }) + '</div>' : '');
+      { total: fmtNum(inc.total || 0), done: fmtNum(inc.already_done || 0) }, { events: tn('units.observations', inc.events || 0) }) + '</div>' : '') +
+    routingTable(plan.routing);
 }

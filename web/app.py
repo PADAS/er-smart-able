@@ -639,6 +639,9 @@ def _model_set(entry: dict, cm: Optional[str], set_name, category) -> tuple:
     return set_name, category.strip()
 
 
+SKIP_CATEGORIES_MAX = 5000   # far more than a data model has categories
+
+
 @app.post("/api/datasets/{id}/loads", status_code=201)
 def create_load(id: str, req: LoadCreate, user=Depends(current_user)):
     doc = _load(id, user)
@@ -678,6 +681,31 @@ def create_load(id: str, req: LoadCreate, user=Depends(current_user)):
         more = []
     if not isinstance(more, list) or not all(isinstance(x, dict) for x in more) or len(more) > len(models):
         raise ApiError(400, "more_models_invalid", "The other models must be a list of models of this conservation area")
+    # history by model: each observation goes to the event types of the model it belongs to, and the load
+    # can leave some of it out. Without it the model above takes all the history, as a load always did.
+    history = req.options.get("history")
+    by_model = history == "by_model"
+    if history is not None and not by_model:
+        raise ApiError(400, "history_invalid", "History is recorded against one model, or routed by model")
+    choices = [req.options] + [x for x in more if "skip_categories" in x]
+    keeps_empty = req.options.get("patrols_without_observations")
+    if not by_model and (any(x.get("skip_categories") is not None for x in choices) or keeps_empty is not None):
+        raise ApiError(400, "history_invalid", "Choosing what history to load needs history routed by model")
+    # the base data model is the load's first model: it takes what no other model has, so every observation has an
+    # event type to go to
+    if by_model and (scope == "datamodel" or model_only or cm or not any(x.get("configurable_model") for x in more)):
+        raise ApiError(400, "history_invalid", "History can be routed by model only when the load takes the base data model first, a configurable model, and history")
+    if keeps_empty is not None and not isinstance(keeps_empty, bool):
+        raise ApiError(400, "history_invalid", "Whether to load patrols with no observations is yes or no")
+
+    def skipped(x) -> list:
+        skip = x.get("skip_categories")
+        if skip is None:
+            return []
+        if not isinstance(skip, list) or len(skip) > SKIP_CATEGORIES_MAX or not all(isinstance(h, str) and h.strip() for h in skip):
+            raise ApiError(400, "skip_categories_invalid", "The categories to leave out must be a list of category keys")
+        return sorted({h.strip() for h in skip})
+    first_skip = skipped(req.options) if by_model else []
     more_models, seen_models, seen_sets = [], {cm}, {set_key(set_name)} if set_name else set()
     for x in more:
         other = x.get("configurable_model")
@@ -694,7 +722,8 @@ def create_load(id: str, req: LoadCreate, user=Depends(current_user)):
         seen_models.add(other)
         if other_set:
             seen_sets.add(set_key(other_set))
-        more_models.append({"configurable_model": other, "event_type_set": other_set, "event_category": other_category})
+        more_models.append({"configurable_model": other, "event_type_set": other_set, "event_category": other_category,
+                            **({"skip_categories": skipped(x)} if by_model else {})})
     # event types and dropdown options the site already has: left as they are, unless the load is to update them from SMART
     existing = req.options.get("existing_event_types")
     if existing is None:
@@ -706,6 +735,8 @@ def create_load(id: str, req: LoadCreate, user=Depends(current_user)):
         "dataset_id": id, "ca_id": req.ca_id, "site_id": site["id"], "owner_uid": user["uid"], "owner_email": user["email"],
         "options": {"language": language, "configurable_model": cm, "event_type_set": set_name,
                     **({"more_models": more_models} if more_models else {}),
+                    **({"history": "by_model", "skip_categories": first_skip,
+                        "patrols_without_observations": True if keeps_empty is None else keeps_empty} if by_model else {}),
                     "roster_group": None if model_only else (req.options.get("roster_group") or "").strip() or None,
                     "event_category": category, "existing_event_types": existing, "scope": scope, "since": since, "until": until,
                     **({"model_only": True} if model_only else {})},

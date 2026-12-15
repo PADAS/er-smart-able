@@ -1085,3 +1085,121 @@ def test_a_load_of_one_model_has_no_other_models_in_its_plan(env):
     m = FakeMigration()
     rc, load, seen = _run(env, "plan", m, "planning")
     assert "more_models" not in load["plan"] and not load.get("more_event_type_sets")
+
+
+# ---- history routed by model
+ROUTING = {"sets": [{"model": None, "prefix": "smart-ca-import_None", "waypoint_model": 0, "category": 0, "base": 4, "left_out": 1},
+                    {"model": "def", "prefix": "smart-ca-import_def", "waypoint_model": 5, "category": 2, "base": 0, "left_out": 0}],
+           "without_route": 0, "left_out": 4, "left_out_models": [{"model": "ghi", "observations": 3}],
+           "unloaded_models": [{"model": "zzz", "observations": 1, "category": 0, "base": 1, "without_route": 0, "left_out": 0}],
+           "patrols_left_out": 2, "incidents_left_out": 0}
+
+
+class RoutedFake(ModelFake):
+    waypoint_models_known = True
+
+    def route_history(self, **kw):
+        self.routed = kw
+
+    def waypoint_models(self):
+        return self.waypoint_models_known
+
+    def preflight(self):
+        report = super().preflight()
+        if getattr(self, "routed", None) is None:
+            return report
+        unloaded = {"code": "observations_of_unloaded_model", "level": "warning", "message": "1 observation(s) were recorded with a configurable model that is not among the event type sets given",
+                    "fix": "Nothing to do", "count": 1, "examples": ["zzz: 1 observation(s) (0 by category, 1 to the base data model, 0 without an event type)"], "affected_patrols": []}
+        return {**report, "warnings": list(report.get("warnings") or []) + [unloaded], "routing": json.loads(json.dumps(ROUTING))}
+
+
+def _routed(env, mode, status, *, history="by_model", old_export=False, **options):
+    store, load_job, ds, site, tmp = env
+    doc = store.get(ds)
+    doc["export"][0]["configurable_models"] = [{"uuid": "abc", "label": "Mobile"}, {"uuid": "def", "label": "Rangers East"}, {"uuid": "ghi", "label": "Research"}]
+    store.update(ds, export=doc["export"])
+    id = _load(store, ds, site, status)
+    store.update_load(id, options={"language": "en", "configurable_model": None, "event_type_set": None, "event_category": "SMART", "roster_group": "Rangers",
+                                   "more_models": [{"configurable_model": "def", "event_type_set": "Rangers East", "event_category": "east", "skip_categories": ["boma."]}],
+                                   **({"history": history, "skip_categories": ["water."], "patrols_without_observations": False} if history else {}), **options})
+    built = []
+
+    def factory(**kw):
+        m = RoutedFake()
+        m.waypoint_models_known = not old_export
+        built.append(m)
+        return m.build(**kw)
+    load_job.Runner(store, id, mode, work=tmp / "work", migration_factory=factory, check_token=lambda h, t: "ops", clock=Clock(),
+                    env={"LOAD_SOFT_DEADLINE_SECONDS": "100", "LOAD_MAX_CONTINUATIONS": "2"}).run()
+    return store.get_load(id), built
+
+
+def test_routing_passes_every_set_and_what_to_leave_out(env):
+    load, built = _routed(env, "run", "queued")
+    assert load["status"] == "done", load.get("error")
+    routed = built[0].routed
+    assert routed["sets"] == [{"model": None, "prefix": "smart-ca-import_None", "skip_categories": ["water."]},
+                              {"model": "def", "prefix": "smart-ca-import_def", "skip_categories": ["boma."]}]
+    # the area's models that the load does not take: their observations are left out, not routed elsewhere
+    assert routed["skip_models"] == ["abc", "ghi"] and routed["patrols_without_observations"] is False
+    assert routed["planned_event_types"] is None, "a run reads the event types the pushes wrote"
+    assert not hasattr(built[1], "routed"), "the other models only push their event types"
+    # the routing is on the load, with the models named
+    assert [(r["model"], r["label"]) for r in load["routing"]["sets"]] == [(None, None), ("def", "Rangers East")]
+    assert load["routing"]["left_out_models"] == [{"model": "ghi", "label": "Research", "observations": 3}]
+    assert load["routing"]["patrols_left_out"] == 2
+    (f,) = [f for f in load["findings"] if f["code"] == "observations_of_unloaded_model"]
+    assert f["key"] == "preflight.observations_of_unloaded_model" and f["params"] == {"count": 1}
+
+
+def test_without_the_option_the_first_model_takes_the_history(env):
+    load, built = _routed(env, "run", "queued", history=None)
+    assert load["status"] == "done" and not hasattr(built[0], "routed") and "routing" not in load
+
+
+def test_a_plan_with_routing_shows_preflight_the_event_types_it_would_create(env):
+    load, built = _routed(env, "plan", "planning")
+    assert load["status"] == "planned", load.get("error")
+    planned = built[0].routed["planned_event_types"]
+    assert sorted(e["value"] for e in planned) == ["None_snare", "def_snare"], "every model's, not the first's alone"
+    assert load["plan"]["routing"]["sets"][1]["label"] == "Rangers East"
+    assert load["plan"]["routing"]["left_out"] == 4
+
+
+def test_routing_on_an_export_without_waypoint_models_warns(env):
+    load, _ = _routed(env, "plan", "planning", old_export=True)
+    (f,) = [f for f in load["findings"] if f["code"] == "export_without_waypoint_models"]
+    assert f["severity"] == "warning" and f["key"] == "datamodel.export_without_waypoint_models"
+    load, _ = _routed(env, "plan", "planning")
+    assert not [f for f in load["findings"] if f["code"] == "export_without_waypoint_models"]
+
+
+def test_a_plans_event_types_are_the_sites_as_its_pushes_would_leave_them(env):
+    load_job = env[1]
+    F = sys.modules["findings"]
+
+    calls = [("post_event_type", ({"value": "x_new", "display": "New", "is_active": True, "category": "c", "schema": {"json": {"properties": {"a": {}}}}},), {}),
+             ("patch_event_type", (), {"event_type": {"value": "X_Old", "is_active": True, "display": "Old, renamed", "schema": {"json": {"properties": {"b": {}}}}}}),
+             ("patch_event_type", (), {"event_type": {"value": "x_kept", "display": "Kept"}}),   # says nothing of is_active or the schema
+             ("post_event_category", ({"value": "c"},), {})]
+    planned = F.planned_event_types(calls)
+    assert [(e["value"], e["patch"]) for e in planned] == [("x_new", False), ("X_Old", True), ("x_kept", True)]
+
+    class Site:
+        def list_event_types(self, version="v2"):
+            return [{"value": "x_old", "is_active": False, "display": "Old", "category": "c"}, {"value": "x_kept", "is_active": False, "display": "k"},
+                    {"value": "other", "is_active": True}]
+
+        def event_type_schema(self, value, version="v2"):
+            return {"properties": {"site": {}}}
+
+        def collection_event_type(self):
+            return "incident_collection"
+    api = load_job.PlannedEventTypes(Site(), planned)
+    by = {e["value"]: e for e in api.list_event_types()}
+    assert set(by) == {"x_old", "x_kept", "other", "x_new"}
+    assert by["x_old"] == {"value": "x_old", "is_active": True, "display": "Old, renamed", "category": "c"}   # what the patch says, over what the site has
+    assert by["x_kept"]["is_active"] is False and by["x_kept"]["display"] == "Kept"
+    assert api.event_type_schema("x_old") == {"properties": {"b": {}}} and api.event_type_schema("x_new") == {"properties": {"a": {}}}
+    assert api.event_type_schema("x_kept") == {"properties": {"site": {}}} and api.event_type_schema("other") == {"properties": {"site": {}}}
+    assert api.collection_event_type() == "incident_collection"

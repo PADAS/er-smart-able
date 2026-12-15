@@ -128,6 +128,14 @@ Una advertencia. Cada evento importado nombra a quien lo reportó: el sujeto del
 
 Una advertencia. smart-able anotó cosas sobre los datos cuando escribió el paquete. Están enumeradas en el manifiesto del paquete y explicadas en *SMART data quirks* (las peculiaridades de los datos de SMART, en inglés).
 
+### Categorías observadas no tienen tipo de evento entre los modelos de esta carga {#finding-observations_without_route}
+
+Se enumeran con el número de observaciones de cada una. Esto no detiene la carga. Sus observaciones no se importan. Para importarlas, haga un plan nuevo con el modelo de datos base marcado.
+
+### Modelos configurables que registraron observaciones no están en este conjunto de datos {#finding-observations_of_unloaded_model}
+
+El plan enumera cada uno con el número de observaciones que registró. No hay nada que hacer. Probablemente el modelo se eliminó en SMART. Cada una de sus observaciones va al único modelo de la carga que tiene su categoría o, si no, al modelo de datos base.
+
 ## Importación
 
 ### Hubo patrullas que no se pudieron importar {#finding-patrols_failed}
@@ -153,3 +161,7 @@ Se pidió a la carga que actualizara desde SMART los tipos de evento que el siti
 ### A tipos de evento del sitio les faltan campos que esta área de conservación registra {#finding-event_types_missing_fields}
 
 La carga deja como están los tipos de evento que el sitio ya tiene, y el modelo SMART de esta área de conservación tiene campos que a algunos de ellos les faltan. El plan indica esos campos para cada tipo de evento. La carga no los añade. Añada los campos a los tipos de evento en el sitio, o haga un plan nuevo y elija «Actualizarlos desde SMART», lo que reemplaza el nombre y los campos de cada tipo de evento por los de SMART.
+
+### La exportación de este conjunto de datos no indica qué modelo configurable registró cada waypoint {#finding-export_without_waypoint_models}
+
+Cada observación va al único modelo elegido que tiene su categoría o, si no, al modelo de datos base. Para asignarlas por el modelo que registró cada waypoint, extraiga de nuevo el conjunto de datos y haga un plan nuevo.

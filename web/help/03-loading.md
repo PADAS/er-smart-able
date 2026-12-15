@@ -52,6 +52,18 @@ If this conservation area's model differs from what the site already has under t
 
 A conservation area loaded before event types were shared keeps its own event types on that site. The load page says so, and the set name does not apply.
 
+## History by model {#load-history}
+
+When a load has a configurable model and patrols or incidents, **Record patrols and incidents against** offers **The model each observation belongs to**. It is the choice to begin with for a dataset extracted since smart-able kept the model of each waypoint. Each observation then goes to the event types of one model:
+
+1. the configurable model that recorded its waypoint, when that model is ticked and has the category. SMART 8 records the model; older waypoints name none.
+2. Otherwise, the only ticked configurable model that has the category.
+3. Otherwise, the base data model. History by model always loads it, so every observation has an event type to go to: its box is ticked and locked while that is the choice.
+
+A category that two ticked configurable models have goes to the base data model, unless the waypoint names one of them. An observation whose waypoint names a model that is not ticked is left out. It does not go to another model.
+
+**History to load** lists, under each ticked model, the categories it would take and how many observations each holds. Untick a category to leave its history out; its event type is still created. A patrol or incident with no observation left to load is not created, and its track is not loaded. **Load patrols that have no observations** decides for the patrols that never had any. The counts in the dialog come from the dataset. The plan's **Observations by model** table says what the site's event types give each model, and what is left out.
+
 ## Changes made on the site {#load-existing}
 
 After a load, an administrator may change the migrated event types on the site: add a field, rename an event type, reword or reorder dropdown options, turn one off. The load form asks what a later load does with **event types already on the site**.

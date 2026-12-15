@@ -52,6 +52,18 @@ Si el modelo de esta área de conservación difiere de lo que el sitio ya tiene 
 
 Un área de conservación cargada antes de que se compartieran los tipos de evento conserva sus propios tipos de evento en ese sitio. La página de la carga lo dice, y el nombre del grupo no se aplica.
 
+## Historial por modelo {#load-history}
+
+Cuando una carga tiene un modelo configurable y patrullas o incidentes, **Registrar patrullas e incidentes con** ofrece **El modelo al que pertenece cada observación**. Es la opción inicial para un conjunto de datos extraído desde que smart-able conserva el modelo de cada waypoint. Cada observación va entonces a los tipos de evento de un modelo:
+
+1. el modelo configurable que registró su waypoint, cuando ese modelo está marcado y tiene la categoría. SMART 8 registra el modelo; los waypoints anteriores no nombran ninguno.
+2. Si no, el único modelo configurable marcado que tiene la categoría.
+3. Si no, el modelo de datos base. El historial por modelo siempre lo carga, de modo que cada observación tiene un tipo de evento al que ir: su casilla queda marcada y bloqueada mientras esa sea la opción.
+
+Una categoría que tienen dos modelos configurables marcados va al modelo de datos base, salvo que el waypoint nombre uno de ellos. Una observación cuyo waypoint nombra un modelo que no está marcado queda fuera. No va a otro modelo.
+
+**Historial que cargar** enumera, bajo cada modelo marcado, las categorías que tomaría y cuántas observaciones tiene cada una. Desmarque una categoría para dejar fuera su historial; su tipo de evento se crea igualmente. Una patrulla o un incidente sin ninguna observación que cargar no se crea, y su recorrido no se carga. **Cargar las patrullas que no tienen observaciones** decide sobre las patrullas que nunca tuvieron ninguna. Los recuentos del diálogo vienen del conjunto de datos. La tabla **Observaciones por modelo** del plan indica lo que los tipos de evento del sitio dan a cada modelo, y lo que queda fuera.
+
 ## Cambios hechos en el sitio {#load-existing}
 
 Después de una carga, un administrador puede cambiar en el sitio los tipos de evento migrados: añadir un campo, cambiar el nombre de un tipo de evento, reformular o reordenar opciones de lista, desactivar una. El formulario de carga pregunta qué hace una carga posterior con los **tipos de evento que ya están en el sitio**.

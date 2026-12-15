@@ -171,7 +171,7 @@ def test_write_bundle(smart_parquet, tmp_path):
     assert m["timezone"] == {"name": "Asia/Manila", "source": "inferred"}
     assert m["default_language"] == "en" and m["languages"][1] == {"code": "fr", "default": False, "labels": 3, "missing": 24}
     assert m["counts"] == {"patrols": 2, "legs": 2, "leg_days": 2, "waypoints": 1, "observations": 2, "tracks": 1, "track_points": 2, "employees": 2, "attachments": 1,
-                           "incidents": 0, "incident_observations": 0, "incident_attachments": 0}
+                           "incidents": 0, "incident_observations": 0, "incident_attachments": 0, "waypoints_with_model": 0}
     # best available time source per leg day: DAY_1 has a timed track, DAY_2 only its start/end times
     assert m["time_coverage"] == {"leg_days": 2, "track": 1, "leg_day_times": 1, "waypoints": 0, "date_only": 0}
     assert m["generator"]["name"] == "smart-able"
@@ -495,3 +495,46 @@ def test_a_bundle_with_a_polygon_attribute_validates(smart_parquet, tmp_path):
     db = SmartDb(smart_parquet); out = tmp_path / "bundle"
     write_bundle(db, db.cas()[0], out, "Asia/Manila", "configured", None, {"kind": "backup", "file": "x.zip"})
     assert validate_bundle_dir(out) == []
+
+
+MODEL = "d" * 31 + "7"
+
+
+def _with_waypoint_models(parquet, model=MODEL):
+    """As SMART 8 has it: each waypoint names the configurable model it was recorded with."""
+    _rewrite(parquet / "waypoint.parquet", "ALTER TABLE x ADD COLUMN source_cm_uuid VARCHAR")
+    if model:
+        _rewrite(parquet / "waypoint.parquet", f"UPDATE x SET source_cm_uuid = '{model}'")
+
+
+def test_a_patrol_waypoint_carries_its_configurable_model(smart_parquet, tmp_path):
+    from export.bundle import validate_bundle_dir
+    _with_an_incident(smart_parquet)
+    _with_waypoint_models(smart_parquet)
+    _rewrite(smart_parquet / "waypoint.parquet", f"UPDATE x SET source_cm_uuid = NULL WHERE uuid = '{INC}'")
+    db = SmartDb(smart_parquet); out = tmp_path / "bundle"
+    m = write_bundle(db, db.cas()[0], out, "Asia/Manila", "configured", None, {"kind": "backup", "file": "x.zip"})
+    wps = [w for p in json.loads((out / "patrols.json").read_text())["patrols"] for l in p["legs"] for w in l["waypoints"]]
+    assert [w["configurable_model_uuid"] for w in wps] == [hyphenate(MODEL)]
+    assert m["counts"]["waypoints_with_model"] == 1, "the incident names none"
+    assert validate_bundle_dir(out) == []
+    # an incident's model counts too
+    _rewrite(smart_parquet / "waypoint.parquet", f"UPDATE x SET source_cm_uuid = '{MODEL}'")
+    m = write_bundle(SmartDb(smart_parquet), db.cas()[0], out, "Asia/Manila", "configured", None, {"kind": "backup", "file": "x.zip"})
+    assert m["counts"]["waypoints_with_model"] == 2
+
+
+def test_a_waypoint_recorded_with_no_model_names_none(smart_parquet):
+    _with_waypoint_models(smart_parquet, model=None)
+    db = SmartDb(smart_parquet)
+    wps = [w for p in build_patrols(db, CA_A, MANILA, None, None, [])["patrols"] for l in p["legs"] for w in l["waypoints"]]
+    assert wps and all(w["configurable_model_uuid"] is None for w in wps)
+
+
+def test_a_database_without_the_column_exports_null_and_zero(smart_parquet, tmp_path):
+    db = SmartDb(smart_parquet); out = tmp_path / "bundle"
+    assert "source_cm_uuid" not in db.cols("waypoint")
+    m = write_bundle(db, db.cas()[0], out, "Asia/Manila", "configured", None, {"kind": "backup", "file": "x.zip"})
+    wps = [w for p in json.loads((out / "patrols.json").read_text())["patrols"] for l in p["legs"] for w in l["waypoints"]]
+    assert wps and all(w["configurable_model_uuid"] is None for w in wps)
+    assert m["counts"]["waypoints_with_model"] == 0

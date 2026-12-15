@@ -129,6 +129,12 @@ pre.log { background: var(--er-ui-background-elevated-component-0); border: 1px 
 .ld-more legend .field-head { justify-content: flex-start; }
 .ld-more-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 6px 12px; align-items: center; margin: 4px 0; }
 .ld-more-row input[type="checkbox"] { width: auto; margin-right: 6px; }
+.ld-choice { margin: 4px 0; }
+.ld-choice summary { cursor: pointer; }
+.ld-choice .row { margin: 4px 0; gap: 6px; }
+.ld-choice-cats { max-height: 220px; overflow: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 2px 12px; padding: 4px 0 4px 18px; }
+.ld-choice-cat { display: block; }
+.ld-choice-cat input[type="checkbox"] { width: auto; margin-right: 6px; }
 .plan-model { margin-top: 8px; }
 /* the help drawer opened from a dialog sits above it, and on a wide window the dialog moves aside to stay readable */
 body:has(#modal:not([hidden])) #help { z-index: 55; }
@@ -227,3 +233,6 @@ a.dataset-card:hover { border-color: var(--er-ui-cta-primary); }
 /* the stored English of a finding shown translated: there to open, out of the way otherwise */
 .finding details.original { margin-top: 6px; }
 .finding details.original summary { font-size: 12px; color: var(--er-ui-text-secondary-text); cursor: pointer; }
+table.routing { margin: 6px 0; width: auto; }
+table.routing th, table.routing td { text-align: right; padding: 2px 12px 2px 0; }
+table.routing th:first-child, table.routing td:first-child { text-align: left; }

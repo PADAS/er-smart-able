@@ -264,7 +264,8 @@
     "existingKeep": "existing event types kept",
     "existingUpdate": "existing event types updated from SMART",
     "startedBy": "started by {{who}}",
-    "startedByWhen": "started by {{who}}, {{when}}"
+    "startedByWhen": "started by {{who}}, {{when}}",
+    "historyByModel": "history by model"
   },
   "stages": {
     "datamodel": "Event types",
@@ -496,6 +497,16 @@
           "title_other": "{{count}} observed categories are on several forms of the configurable model; their observations go to the widest form",
           "fix": "This does not stop the load. SMART does not record which form an observation was made on. The forms hold the same fields with the same choices, and one of them shows every field. Each observation is imported as an event of that form's type, and the event's details list the types it was chosen from."
         }
+      },
+      "observations_without_route": {
+        "title_one": "{{count}} observed category has no event type among this load's models",
+        "title_other": "{{count}} observed categories have no event type among this load's models",
+        "fix": "This does not stop the load. Their observations are not imported. To import them, make a new plan with the base data model ticked."
+      },
+      "observations_of_unloaded_model": {
+        "title_one": "{{count}} configurable model that recorded observations is not in this dataset",
+        "title_other": "{{count}} configurable models that recorded observations are not in this dataset",
+        "fix": "Nothing to do. The model was probably deleted in SMART. Each of its observations goes to the only model of the load that has its category, and otherwise to the base data model."
       }
     },
     "import": {
@@ -526,6 +537,10 @@
       "event_types_missing_fields": {
         "title": "Event types on the site lack fields this conservation area records",
         "fix": "Add the fields to these event types on the site, or make a new plan with 'Update them from SMART'."
+      },
+      "export_without_waypoint_models": {
+        "title": "This dataset's export does not say which configurable model recorded each waypoint",
+        "fix": "Each observation goes to the only chosen model that has its category, and otherwise to the base data model. To route by the model that recorded each waypoint, extract the dataset again and make a new plan."
       }
     }
   },
@@ -587,7 +602,15 @@
     "patrolsFromDone": "{{total}} from {{first}} to {{last}}, {{done}} already imported · {{events}} · {{points}}",
     "incidents": "Incidents",
     "incidentsLine": "{{total}} · {{events}}",
-    "incidentsDone": "{{total}}, {{done}} already imported · {{events}}"
+    "incidentsDone": "{{total}}, {{done}} already imported · {{events}}",
+    "routing": "Observations by model",
+    "routingModel": "Model",
+    "routingOwn": "Recorded with the model",
+    "routingCategory": "By category",
+    "routingBase": "As the base data model",
+    "routingLeftOut": "Left out",
+    "routingNotLoaded": "not in this load",
+    "routingGone": "{{patrols}} patrols and {{incidents}} incidents have nothing left to load and are not created."
   },
   "retry": {
     "note": "Could not refresh; retrying…"
@@ -651,8 +674,18 @@
     "baseModel": "Base data model",
     "modelHint": "The base data model: event types for every category of the data model. A configurable model (the subset a SMART mobile form uses) makes only its categories and dropdown options active; others that older observations used are kept, inactive, so those observations still load. Each model you tick gets its own event types and its own event category.",
     "modelsNote": "The name beside a configurable model is its event type set. Conservation areas loaded with the same name share one set of event types and dropdown lists on the site.",
+    "baseNeeded": "History by model always loads the base data model: it takes the observations that no other ticked model has.",
     "history": "Record patrols and incidents against",
-    "historyHint": "Patrols and incidents are recorded with the event types of one model. The event category below is that model's; each other model gets a category of its own.",
+    "historyHint": "With one model, patrols and incidents are recorded with that model's event types. By model, each observation goes to the configurable model that recorded it; one that names no model goes to the only ticked model that has its category, or else to the base data model. The plan shows the result before anything is written.",
+    "historyByModel": "The model each observation belongs to",
+    "choice": "History to load",
+    "choiceNote": "The counts are observations in this export. Unticking a category leaves its history out; its event type is still created. A patrol or incident with nothing left to load is not created.",
+    "choiceSummary": "{{name}}: {{on}} of {{total}} categories, {{observations}} observations",
+    "choiceAll": "All",
+    "choiceNone": "None",
+    "choiceLeftOut": "Not loaded: {{name}} ({{count}} observations).",
+    "choiceOldExport": "This export does not say which model recorded each observation, so each goes by its category alone.",
+    "emptyPatrols": "Load patrols that have no observations ({{count}})",
     "noModel": "Tick at least one model to load.",
     "moreModelSet": "Event type set of {{name}}",
     "roster": "Roster group",
@@ -766,6 +799,8 @@
     "site_host_missing": "Enter the site's host name, like site.pamdas.org",
     "site_unreachable": "{{reason}}",
     "invalid_request": "The request was not valid.",
-    "site_busy": "Wait for the load into this site to stop before replacing its token"
+    "site_busy": "Wait for the load into this site to stop before replacing its token",
+    "history_invalid": "History can be recorded against one model, or by model when the load has the base data model, a configurable model, and patrols or incidents",
+    "skip_categories_invalid": "The categories to leave out must be a list of category keys, and need history by model"
   }
 }

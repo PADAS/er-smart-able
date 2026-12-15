@@ -52,6 +52,18 @@ Si le modèle de cette zone de conservation diffère de ce que le site a déjà 
 
 Une zone de conservation chargée avant le partage des types d'événement garde ses propres types d'événement sur ce site. La page du chargement le dit, et le nom de l'ensemble ne s'applique pas.
 
+## Historique par modèle {#load-history}
+
+Lorsqu'un chargement comporte un modèle configurable et des patrouilles ou des incidents, **Enregistrer les patrouilles et les incidents avec** propose **Le modèle auquel appartient chaque observation**. C'est le choix de départ pour un jeu de données extrait depuis que smart-able conserve le modèle de chaque waypoint. Chaque observation va alors aux types d'événement d'un modèle :
+
+1. le modèle configurable qui a enregistré son waypoint, lorsque ce modèle est coché et possède la catégorie. SMART 8 enregistre le modèle ; les waypoints plus anciens n'en nomment aucun.
+2. Sinon, le seul modèle configurable coché qui possède la catégorie.
+3. Sinon, le modèle de données de base. L'historique par modèle le charge toujours, de sorte que chaque observation a un type d'événement où aller : sa case reste cochée et verrouillée tant que ce choix est fait.
+
+Une catégorie que possèdent deux modèles configurables cochés va au modèle de données de base, sauf si le waypoint nomme l'un d'eux. Une observation dont le waypoint nomme un modèle qui n'est pas coché est laissée de côté. Elle ne va pas à un autre modèle.
+
+**Historique à charger** liste, sous chaque modèle coché, les catégories qu'il prendrait et le nombre d'observations de chacune. Décochez une catégorie pour laisser son historique de côté ; son type d'événement est tout de même créé. Une patrouille ou un incident sans aucune observation à charger n'est pas créé, et sa trace n'est pas chargée. **Charger les patrouilles sans observation** décide pour les patrouilles qui n'en ont jamais eu. Les nombres de la boîte de dialogue viennent du jeu de données. Le tableau **Observations par modèle** du plan indique ce que les types d'événement du site donnent à chaque modèle, et ce qui est laissé de côté.
+
 ## Modifications faites sur le site {#load-existing}
 
 Après un chargement, un administrateur peut modifier sur le site les types d'événement migrés : ajouter un champ, renommer un type d'événement, reformuler ou réordonner des options de liste, en désactiver une. Le formulaire de chargement demande ce qu'un chargement ultérieur fait des **types d'événement déjà sur le site**.

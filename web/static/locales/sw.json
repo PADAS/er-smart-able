@@ -264,7 +264,8 @@
     "existingKeep": "aina za matukio zilizopo zimehifadhiwa",
     "existingUpdate": "aina za matukio zilizopo zimesasishwa kutoka SMART",
     "startedBy": "mwanzilishi: {{who}}",
-    "startedByWhen": "mwanzilishi: {{who}}, {{when}}"
+    "startedByWhen": "mwanzilishi: {{who}}, {{when}}",
+    "historyByModel": "historia kwa moduli"
   },
   "stages": {
     "datamodel": "Aina za matukio",
@@ -496,6 +497,16 @@
           "title_other": "Kategoria {{count}} zilizoonwa zipo kwenye fomu kadhaa za moduli inayosanidika; vielelezo vyake vinaenda kwenye fomu pana zaidi",
           "fix": "Hili halisimamishi upakiaji. SMART hairekodi kielelezo kilifanywa kwenye fomu ipi. Fomu zina sehemu zilezile zenye chaguo zilezile, na mojawapo inaonyesha sehemu zote. Kila kielelezo kinaingizwa kama tukio la aina ya fomu hiyo, na maelezo ya tukio yanaorodhesha aina ambazo ilichaguliwa kati yake."
         }
+      },
+      "observations_without_route": {
+        "title_one": "Kategoria {{count}} iliyoonekana haina aina ya matukio kati ya moduli za uingizaji huu",
+        "title_other": "Kategoria {{count}} zilizoonekana hazina aina ya matukio kati ya moduli za uingizaji huu",
+        "fix": "Hili halisimamishi uingizaji. Vielelezo vyake haviingizwi. Ili kuviingiza, tengeneza mpango mpya ukiwa umechagua moduli data ya msingi."
+      },
+      "observations_of_unloaded_model": {
+        "title_one": "Moduli {{count}} inayosanidika iliyorekodi vielelezo haimo katika seti hii ya data",
+        "title_other": "Moduli {{count}} zinazosanidika zilizorekodi vielelezo hazimo katika seti hii ya data",
+        "fix": "Hakuna la kufanya. Huenda moduli ilifutwa kwenye SMART. Kila kielelezo chake huenda kwa moduli pekee ya uingizaji yenye kategoria yake, la sivyo kwa moduli data ya msingi."
       }
     },
     "import": {
@@ -526,6 +537,10 @@
       "event_types_missing_fields": {
         "title": "Aina za matukio kwenye tovuti hazina sehemu za kujaza ambazo eneo hili la hifadhi linarekodi",
         "fix": "Ongeza sehemu hizo kwenye aina hizi za matukio kwenye tovuti, au tengeneza mpango mpya ukichagua \"Zisasishe kutoka SMART\"."
+      },
+      "export_without_waypoint_models": {
+        "title": "Seti hii ya data haisemi ni moduli gani inayosanidika ilirekodi kila waypoint",
+        "fix": "Kila kielelezo huenda kwa moduli pekee iliyochaguliwa yenye kategoria yake, la sivyo kwa moduli data ya msingi. Ili kuvielekeza kwa moduli iliyorekodi kila waypoint, toa data ya seti hii tena kisha tengeneza mpango mpya."
       }
     }
   },
@@ -587,7 +602,15 @@
     "patrolsFromDone": "{{total}} kuanzia {{first}} hadi {{last}}, tayari zimeingizwa: {{done}} · {{events}} · {{points}}",
     "incidents": "Matukio huru",
     "incidentsLine": "{{total}} · {{events}}",
-    "incidentsDone": "{{total}}, tayari yameingizwa: {{done}} · {{events}}"
+    "incidentsDone": "{{total}}, tayari yameingizwa: {{done}} · {{events}}",
+    "routing": "Vielelezo kwa moduli",
+    "routingModel": "Moduli",
+    "routingOwn": "Vilivyorekodiwa kwa moduli",
+    "routingCategory": "Kwa kategoria",
+    "routingBase": "Kama moduli data ya msingi",
+    "routingLeftOut": "Vilivyoachwa",
+    "routingNotLoaded": "haimo katika uingizaji huu",
+    "routingGone": "Doria {{patrols}} na matukio huru {{incidents}} hayajabaki na cha kuingiza na hayaundwi."
   },
   "retry": {
     "note": "Imeshindwa kusasisha; inajaribu tena…"
@@ -651,8 +674,18 @@
     "baseModel": "Moduli data ya msingi",
     "modelHint": "Moduli data ya msingi: aina za matukio kwa kategoria zote za moduli data. Moduli inayosanidika (sehemu ndogo inayotumiwa na fomu ya simu ya SMART) inafanya kategoria na machaguo yake tu kuwa amilifu; nyingine zilizotumiwa na vielelezo vya zamani zinabaki, zikiwa si amilifu, ili vielelezo hivyo bado viweze kuingizwa. Kila moduli unayoiwekea alama inapata aina zake za matukio na kategoria yake ya matukio.",
     "modelsNote": "Jina lililo kando ya moduli inayosanidika ni la kundi lake la aina za matukio. Maeneo ya hifadhi yanayoingizwa kwa jina moja yanashiriki kundi moja la aina za matukio na orodha za machaguo kwenye tovuti.",
+    "baseNeeded": "Historia kwa moduli huingiza moduli data ya msingi kila mara: huchukua vielelezo ambavyo hakuna moduli nyingine iliyochaguliwa inayo.",
     "history": "Rekodi doria na matukio huru kwa",
-    "historyHint": "Doria na matukio huru hurekodiwa kwa aina za matukio za moduli moja. Kategoria ya matukio iliyo hapa chini ni ya moduli hiyo; kila moduli nyingine inapata yake.",
+    "historyHint": "Kwa moduli moja, doria na matukio huru hurekodiwa kwa aina za matukio za moduli hiyo. Kwa moduli, kila kielelezo huenda kwa moduli inayosanidika iliyokirekodi; kisichotaja moduli huenda kwa moduli pekee iliyochaguliwa yenye kategoria yake, la sivyo kwa moduli data ya msingi. Mpango huonyesha matokeo kabla ya chochote kuandikwa.",
+    "historyByModel": "Moduli ambayo kila kielelezo ni chake",
+    "choice": "Historia ya kuingiza",
+    "choiceNote": "Hesabu ni vielelezo vilivyo katika seti hii ya data. Kuondoa alama kwenye kategoria huacha historia yake; aina yake ya matukio bado huundwa. Doria au tukio huru lisilobaki na cha kuingiza haliundwi.",
+    "choiceSummary": "{{name}}: kategoria {{on}} kati ya {{total}}, vielelezo {{observations}}",
+    "choiceAll": "Zote",
+    "choiceNone": "Hakuna",
+    "choiceLeftOut": "Haiingizwi: {{name}} (vielelezo {{count}}).",
+    "choiceOldExport": "Seti hii ya data haisemi ni moduli gani ilirekodi kila kielelezo, kwa hivyo kila kimoja hufuata kategoria yake pekee.",
+    "emptyPatrols": "Ingiza doria zisizo na vielelezo ({{count}})",
     "noModel": "Weka alama kwenye angalau moduli moja ya kuingiza.",
     "moreModelSet": "Kundi la aina za matukio la {{name}}",
     "roster": "Kundi la askari",
@@ -766,6 +799,8 @@
     "site_host_missing": "Andika jina la seva ya tovuti, kama site.pamdas.org",
     "site_unreachable": "{{reason}}",
     "invalid_request": "Ombi halikuwa sahihi.",
-    "site_busy": "Subiri uingizaji kwenye tovuti hii usimame kabla ya kubadilisha tokeni yake"
+    "site_busy": "Subiri uingizaji kwenye tovuti hii usimame kabla ya kubadilisha tokeni yake",
+    "history_invalid": "Historia hurekodiwa kwa moduli moja, au kwa moduli pale uingizaji una moduli data ya msingi, moduli inayosanidika, pamoja na doria au matukio huru",
+    "skip_categories_invalid": "Kategoria za kuacha lazima ziwe orodha ya funguo za kategoria, na zinahitaji historia kwa moduli"
   }
 }

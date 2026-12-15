@@ -264,7 +264,8 @@
     "existingKeep": "tipos de evento existentes conservados",
     "existingUpdate": "tipos de evento existentes actualizados desde SMART",
     "startedBy": "iniciada por {{who}}",
-    "startedByWhen": "iniciada por {{who}}, {{when}}"
+    "startedByWhen": "iniciada por {{who}}, {{when}}",
+    "historyByModel": "historial por modelo"
   },
   "stages": {
     "datamodel": "Tipos de evento",
@@ -496,6 +497,16 @@
           "title_other": "{{count}} categorías observadas están en varios formularios del modelo configurable; sus observaciones van al formulario más amplio",
           "fix": "Esto no detiene la carga. SMART no registra en qué formulario se hizo una observación. Los formularios tienen los mismos campos con las mismas opciones, y uno de ellos muestra todos los campos. Cada observación se importa como un evento del tipo de ese formulario, y los detalles del evento enumeran los tipos entre los que se eligió."
         }
+      },
+      "observations_without_route": {
+        "title_one": "{{count}} categoría observada no tiene tipo de evento entre los modelos de esta carga",
+        "title_other": "{{count}} categorías observadas no tienen tipo de evento entre los modelos de esta carga",
+        "fix": "Esto no detiene la carga. Sus observaciones no se importan. Para importarlas, haga un plan nuevo con el modelo de datos base marcado."
+      },
+      "observations_of_unloaded_model": {
+        "title_one": "{{count}} modelo configurable que registró observaciones no está en este conjunto de datos",
+        "title_other": "{{count}} modelos configurables que registraron observaciones no están en este conjunto de datos",
+        "fix": "No hay nada que hacer. Probablemente el modelo se eliminó en SMART. Cada una de sus observaciones va al único modelo de la carga que tiene su categoría o, si no, al modelo de datos base."
       }
     },
     "import": {
@@ -526,6 +537,10 @@
       "event_types_missing_fields": {
         "title": "A tipos de evento del sitio les faltan campos que esta área de conservación registra",
         "fix": "Añada los campos a estos tipos de evento en el sitio, o haga un plan nuevo con «Actualizarlos desde SMART»."
+      },
+      "export_without_waypoint_models": {
+        "title": "La exportación de este conjunto de datos no indica qué modelo configurable registró cada waypoint",
+        "fix": "Cada observación va al único modelo elegido que tiene su categoría o, si no, al modelo de datos base. Para asignarlas por el modelo que registró cada waypoint, extraiga de nuevo el conjunto de datos y haga un plan nuevo."
       }
     }
   },
@@ -587,7 +602,15 @@
     "patrolsFromDone": "{{total}} del {{first}} al {{last}}, ya importadas: {{done}} · {{events}} · {{points}}",
     "incidents": "Incidentes",
     "incidentsLine": "{{total}} · {{events}}",
-    "incidentsDone": "{{total}}, ya importados: {{done}} · {{events}}"
+    "incidentsDone": "{{total}}, ya importados: {{done}} · {{events}}",
+    "routing": "Observaciones por modelo",
+    "routingModel": "Modelo",
+    "routingOwn": "Registradas con el modelo",
+    "routingCategory": "Por categoría",
+    "routingBase": "Como modelo de datos base",
+    "routingLeftOut": "Excluidas",
+    "routingNotLoaded": "no está en esta carga",
+    "routingGone": "{{patrols}} patrullas y {{incidents}} incidentes no tienen nada que cargar y no se crean."
   },
   "retry": {
     "note": "No se pudo actualizar; reintentando…"
@@ -651,8 +674,18 @@
     "baseModel": "Modelo de datos base",
     "modelHint": "El modelo de datos base: tipos de evento para todas las categorías del modelo de datos. Un modelo configurable (el subconjunto que usa un formulario móvil de SMART) deja activas solo sus categorías y opciones de lista; las demás, que usaron observaciones anteriores, se conservan, inactivas, para que esas observaciones se sigan cargando. Cada modelo que marque recibe sus propios tipos de evento y su propia categoría de eventos.",
     "modelsNote": "El nombre junto a un modelo configurable es su grupo de tipos de evento. Las áreas de conservación cargadas con el mismo nombre comparten un solo grupo de tipos de evento y de listas de opciones en el sitio.",
+    "baseNeeded": "El historial por modelo siempre carga el modelo de datos base: recibe las observaciones que ningún otro modelo marcado tiene.",
     "history": "Registrar patrullas e incidentes con",
-    "historyHint": "Las patrullas y los incidentes se registran con los tipos de evento de un solo modelo. La categoría de eventos de abajo es la de ese modelo; cada uno de los demás recibe la suya.",
+    "historyHint": "Con un modelo, las patrullas y los incidentes se registran con los tipos de evento de ese modelo. Por modelo, cada observación va al modelo configurable que la registró; la que no nombra ningún modelo va al único modelo marcado que tiene su categoría o, si no, al modelo de datos base. El plan muestra el resultado antes de escribir nada.",
+    "historyByModel": "El modelo al que pertenece cada observación",
+    "choice": "Historial que cargar",
+    "choiceNote": "Los recuentos son observaciones de esta exportación. Desmarcar una categoría deja fuera su historial; su tipo de evento se crea igualmente. Una patrulla o un incidente sin nada que cargar no se crea.",
+    "choiceSummary": "{{name}}: {{on}} de {{total}} categorías, {{observations}} observaciones",
+    "choiceAll": "Todas",
+    "choiceNone": "Ninguna",
+    "choiceLeftOut": "No se carga: {{name}} ({{count}} observaciones).",
+    "choiceOldExport": "Esta exportación no indica qué modelo registró cada observación, así que cada una se asigna solo por su categoría.",
+    "emptyPatrols": "Cargar las patrullas que no tienen observaciones ({{count}})",
     "noModel": "Marque al menos un modelo para cargar.",
     "moreModelSet": "Grupo de tipos de evento de {{name}}",
     "roster": "Grupo de guardaparques",
@@ -766,6 +799,8 @@
     "site_host_missing": "Escriba el nombre de host del sitio, como site.pamdas.org",
     "site_unreachable": "{{reason}}",
     "invalid_request": "La solicitud no era válida.",
-    "site_busy": "Espere a que la carga en este sitio se detenga antes de reemplazar su token"
+    "site_busy": "Espere a que la carga en este sitio se detenga antes de reemplazar su token",
+    "history_invalid": "El historial se registra con un modelo, o por modelo cuando la carga tiene el modelo de datos base, un modelo configurable y patrullas o incidentes",
+    "skip_categories_invalid": "Las categorías que excluir deben ser una lista de claves de categoría y requieren el historial por modelo"
   }
 }

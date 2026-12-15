@@ -128,6 +128,14 @@ Ni onyo. Kila tukio lililoingizwa linamtaja aliyeliripoti: mhusika wa mtazamaji 
 
 Ni onyo. smart-able iliandika mambo kuhusu data ilipoandika kifurushi. Yameorodheshwa kwenye faili ya maelezo (manifest) ya kifurushi na kuelezwa katika *SMART data quirks* (mambo ya kipekee ya data za SMART, kwa Kiingereza).
 
+### Kategoria zilizoonekana hazina aina ya matukio kati ya moduli za uingizaji huu {#finding-observations_without_route}
+
+Zimeorodheshwa pamoja na idadi ya vielelezo vya kila moja. Hili halisimamishi uingizaji. Vielelezo vyake haviingizwi. Ili kuviingiza, tengeneza mpango mpya ukiwa umechagua moduli data ya msingi.
+
+### Moduli zinazosanidika zilizorekodi vielelezo hazimo katika seti hii ya data {#finding-observations_of_unloaded_model}
+
+Mpango huorodhesha kila moja pamoja na idadi ya vielelezo ilivyorekodi. Hakuna la kufanya. Huenda moduli ilifutwa kwenye SMART. Kila kielelezo chake huenda kwa moduli pekee ya uingizaji yenye kategoria yake, la sivyo kwa moduli data ya msingi.
+
 ## Uingizaji (Import)
 
 ### Doria zilishindwa kuingizwa {#finding-patrols_failed}
@@ -153,3 +161,7 @@ Uingizaji uliombwa kusasisha kutoka SMART aina za matukio ambazo tovuti tayari i
 ### Aina za matukio kwenye tovuti hazina sehemu za kujaza ambazo eneo hili la hifadhi linarekodi {#finding-event_types_missing_fields}
 
 Uingizaji unaziacha kama zilivyo aina za matukio ambazo tovuti tayari inazo, na moduli ya SMART ya eneo hili la hifadhi ina sehemu za kujaza ambazo baadhi yake hazina. Mpango unaorodhesha sehemu hizo kwa kila aina ya tukio. Uingizaji hauziongezi. Ongeza sehemu hizo kwenye aina za matukio kwenye tovuti, au tengeneza mpango mpya na uchague "Zisasishe kutoka SMART", jambo linalobadilisha jina na sehemu za kila aina ya tukio kuwa za SMART.
+
+### Seti hii ya data haisemi ni moduli gani inayosanidika ilirekodi kila waypoint {#finding-export_without_waypoint_models}
+
+Kila kielelezo huenda kwa moduli pekee iliyochaguliwa yenye kategoria yake, la sivyo kwa moduli data ya msingi. Ili kuvielekeza kwa moduli iliyorekodi kila waypoint, toa data ya seti hii tena kisha tengeneza mpango mpya.

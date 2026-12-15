@@ -283,3 +283,38 @@ test('the base data model beside configurable models is named in the plan, the l
   const f = { code: 'event_types_overwritten', severity: 'warning', stage: 'datamodel', title: 'W' };
   assert.match(P.renderFinding({ ...f, whole_model: true }), / · Base data model/);
 });
+
+// ---- history routed by model: the plan says where the observations go, and what the choice leaves out
+const ROUTING = { sets: [{ model: null, label: null, prefix: 'alpha', waypoint_model: 0, category: 0, base: 1200, left_out: 6 },
+  { model: 'u1', label: 'Herders', prefix: 'herders', waypoint_model: 2720, category: 310, base: 0, left_out: 793 }],
+  without_route: 0, left_out: 2501, left_out_models: [{ model: 'u2', label: 'Research', observations: 1702 }], unloaded_models: [], patrols_left_out: 41, incidents_left_out: 2 };
+const routedPlan = { patrols: { total: 10, events: 4230, track_points: 9, already_done: 0 }, roster: {}, routing: ROUTING };
+test('a plan with history by model shows where the observations go', () => {
+  const h = P.renderPlan(routedPlan);
+  assert.match(h, /<b>Observations by model<\/b>/);
+  assert.match(h, /<th>Model<\/th><th>Recorded with the model<\/th><th>By category<\/th><th>As the base data model<\/th><th>Left out<\/th>/);
+  assert.match(h, /<tr><td>Base data model<\/td><td>0<\/td><td>0<\/td><td>1,200<\/td><td>6<\/td><\/tr>/);
+  assert.match(h, /<tr><td>Herders<\/td><td>2,720<\/td><td>310<\/td><td>0<\/td><td>793<\/td><\/tr>/);
+  assert.match(h, /<tr><td>Research <span class="tiny">not in this load<\/span><\/td><td><\/td><td><\/td><td><\/td><td>1,702<\/td><\/tr>/);
+  assert.match(h, /41 patrols and 2 incidents have nothing left to load and are not created/);
+});
+test('a model without a name shows its identifier, and nothing is said of patrols when none is left out', () => {
+  const h = P.renderPlan({ ...routedPlan, routing: { ...ROUTING, left_out_models: [], patrols_left_out: 0, incidents_left_out: 0,
+    sets: [{ model: 'u<9', label: null, prefix: 'x', waypoint_model: 1, category: 2, base: 0, left_out: 0 }] } });
+  assert.match(h, /<td>u&lt;9<\/td>/);
+  assert.doesNotMatch(h, /nothing left to load/);
+});
+test('a plan without routing shows no such table, and the facts say when history goes by model', () => {
+  assert.doesNotMatch(P.renderPlan({ patrols: routedPlan.patrols, roster: {} }), /Observations by model/);
+  assert.doesNotMatch(P.renderPlan(routedPlan, true), /Observations by model/, 'a data-model-only plan has no history');
+  assert.ok(P.loadFacts({ options: { configurable_model: null, history: 'by_model', more_models: [{ configurable_model: 'u1', event_type_set: 'Herders' }] } }).includes('history by model'));
+  assert.ok(!P.loadFacts({ options: { configurable_model: null } }).includes('history by model'));
+});
+test('the routing findings have catalogue text, and a help entry to open', () => {
+  // an English reader sees the stored text; the catalogue is what the other languages are worded from
+  assert.equal(P.tn('findingText.preflight.observations_without_route.title', 2, { count: 2 }), "2 observed categories have no event type among this load&#39;s models");   // tn gives markup
+  assert.equal(P.tn('findingText.preflight.observations_of_unloaded_model.title', 1, { count: 1 }), '1 configurable model that recorded observations is not in this dataset');
+  assert.ok(P.hasMessage('findingText.datamodel.export_without_waypoint_models.title'));
+  const h = P.renderFinding({ stage: 'preflight', code: 'observations_without_route', key: 'preflight.observations_without_route', params: { count: 2 }, severity: 'warning', title: 'stored', fix: 'y' });
+  assert.match(h, /data-help="finding-observations_without_route"/); assert.match(h, /<b>stored<\/b>/);
+});
