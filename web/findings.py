@@ -287,15 +287,22 @@ def _model_key(uuid) -> str:
 
 
 def planned_event_types(dry_calls) -> list:
-    """The event types a plan's pushes would create, as the site would list them: a plan writes nothing,
-    so a check that reads the site's event types is shown these beside them."""
+    """The event types a plan's pushes would create or change, as the site would then list them: a plan
+    writes nothing, so a check that reads the site's event types is shown these over them. An entry with
+    "patch" is a change to a type the site has, and holds only what the change says (an inactive type that
+    an update from SMART turns on again takes history; the plan has to know)."""
+    keys = ("display", "is_active", "category", "geometry_type", "schema")
     out = []
     for name, args, kwargs in dry_calls:
-        if name != "post_event_type":
+        if name not in ("post_event_type", "patch_event_type"):
             continue
         payload = args[0] if args else kwargs.get("data") or kwargs.get("event_type") or {}
-        if payload.get("value"):
-            out.append({"value": payload["value"], "display": payload.get("display"), "is_active": payload.get("is_active", True),
+        if not payload.get("value"):
+            continue
+        if name == "patch_event_type":
+            out.append({"value": payload["value"], "patch": True, **{k: payload[k] for k in keys if k in payload}})
+        else:
+            out.append({"value": payload["value"], "patch": False, "display": payload.get("display"), "is_active": payload.get("is_active", True),
                         "category": payload.get("category"), "geometry_type": payload.get("geometry_type"), "schema": payload.get("schema")})
     return out
 

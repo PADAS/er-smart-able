@@ -1172,3 +1172,34 @@ def test_routing_on_an_export_without_waypoint_models_warns(env):
     assert f["severity"] == "warning" and f["key"] == "datamodel.export_without_waypoint_models"
     load, _ = _routed(env, "plan", "planning")
     assert not [f for f in load["findings"] if f["code"] == "export_without_waypoint_models"]
+
+
+def test_a_plans_event_types_are_the_sites_as_its_pushes_would_leave_them(env):
+    load_job = env[1]
+    F = sys.modules["findings"]
+
+    calls = [("post_event_type", ({"value": "x_new", "display": "New", "is_active": True, "category": "c", "schema": {"json": {"properties": {"a": {}}}}},), {}),
+             ("patch_event_type", (), {"event_type": {"value": "X_Old", "is_active": True, "display": "Old, renamed", "schema": {"json": {"properties": {"b": {}}}}}}),
+             ("patch_event_type", (), {"event_type": {"value": "x_kept", "display": "Kept"}}),   # says nothing of is_active or the schema
+             ("post_event_category", ({"value": "c"},), {})]
+    planned = F.planned_event_types(calls)
+    assert [(e["value"], e["patch"]) for e in planned] == [("x_new", False), ("X_Old", True), ("x_kept", True)]
+
+    class Site:
+        def list_event_types(self, version="v2"):
+            return [{"value": "x_old", "is_active": False, "display": "Old", "category": "c"}, {"value": "x_kept", "is_active": False, "display": "k"},
+                    {"value": "other", "is_active": True}]
+
+        def event_type_schema(self, value, version="v2"):
+            return {"properties": {"site": {}}}
+
+        def collection_event_type(self):
+            return "incident_collection"
+    api = load_job.PlannedEventTypes(Site(), planned)
+    by = {e["value"]: e for e in api.list_event_types()}
+    assert set(by) == {"x_old", "x_kept", "other", "x_new"}
+    assert by["x_old"] == {"value": "x_old", "is_active": True, "display": "Old, renamed", "category": "c"}   # what the patch says, over what the site has
+    assert by["x_kept"]["is_active"] is False and by["x_kept"]["display"] == "Kept"
+    assert api.event_type_schema("x_old") == {"properties": {"b": {}}} and api.event_type_schema("x_new") == {"properties": {"a": {}}}
+    assert api.event_type_schema("x_kept") == {"properties": {"site": {}}} and api.event_type_schema("other") == {"properties": {"site": {}}}
+    assert api.collection_event_type() == "incident_collection"

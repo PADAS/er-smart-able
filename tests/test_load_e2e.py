@@ -987,3 +987,27 @@ def test_a_configurable_model_alone_takes_only_its_own_categories(smart_parquet,
     (only,) = r["sets"]
     assert only["model"] == CM and only["category"] == 1 and r["without_route"] == 1   # the threats category is the base data model's
     assert [f["code"] for f in load["findings"] if f["code"] == "observations_without_route"] == ["observations_without_route"]
+
+
+@pytest.mark.parametrize("existing, to_model", [("update", 1), ("keep", 0)])
+def test_a_plan_routes_by_the_event_types_as_the_load_would_leave_them(smart_parquet, tmp_path, monkeypatch, existing, to_model):
+    """The site has the model's event types, turned off there. A load that updates them from SMART turns them
+    on again before it imports, so its plan routes to them; a load that leaves them as they are does not."""
+    from tests.fake_site import FakeSite
+
+    site = FakeSite()
+
+    def prepare(export_root):
+        monkeypatch.syspath_prepend(str(ROOT / "web"))
+        lj = importlib.import_module("load_job")
+        _migration(lj, export_root / "ALPHA", site, tmp_path, category="SMART", event_type_set="Region 5", existing_event_types="update").push_datamodel()
+        assert site.event_types()
+        for t in site._types.values():
+            t["is_active"] = False
+
+    load = _plan(smart_parquet, tmp_path, monkeypatch, prepare=prepare, er=_SiteWithPatrolSide(site), configurable_model=None, event_type_set=None,
+                 event_category="smart-alpha", history="by_model", skip_categories=[], patrols_without_observations=True, existing_event_types=existing,
+                 more_models=[{"configurable_model": CM, "event_type_set": "Region 5", "event_category": "SMART", "skip_categories": []}])
+    by = {s["model"]: s for s in load["plan"]["routing"]["sets"]}
+    assert by[CM]["category"] == to_model and by[None]["base"] == 2 - to_model
+    assert all(t["is_active"] is False for t in site._types.values())   # a plan writes nothing

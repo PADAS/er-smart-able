@@ -939,25 +939,34 @@ class ErSmartSyncMigration:
 
 
 class PlannedEventTypes:
-    """A site's API as a plan's preflight reads it: the event types the site has, and those the plan's
-    pushes would create. A plan writes nothing, so without this a check that routes observations across
-    the load's event type sets would find none of them. Everything else is the site's own."""
+    """A site's API as a plan's preflight reads it: the event types the site has, as the plan's pushes
+    would leave them, and those the pushes would create. A plan writes nothing, so without this a check
+    that routes observations across the load's event type sets would find none of the new ones, and
+    would read a type the load turns on again as still off. Everything else is the site's own."""
 
     def __init__(self, api, planned: list):
         self._api = api
-        self._planned = {str(e["value"]).lower(): e for e in planned or [] if e.get("value")}
+        # by value, a later call over an earlier one (a type created and then changed in one plan)
+        self._planned: dict = {}
+        for e in planned or []:
+            if e.get("value"):
+                key = str(e["value"]).lower()
+                self._planned[key] = {**self._planned.get(key, {}), **e}
 
     def __getattr__(self, name):
         return getattr(self._api, name)
 
     def list_event_types(self, version: str = "v2") -> list:
+        listed = lambda e: {k: v for k, v in e.items() if k not in ("schema", "patch", "value") and v is not None}
         on_site = list(self._api.list_event_types(version))
         have = {str(e.get("value") or "").lower() for e in on_site}
-        return on_site + [{k: v for k, v in e.items() if k != "schema" and v is not None} for k, e in self._planned.items() if k not in have]
+        # a type the site has keeps its own value and whatever the change does not speak of
+        changed = [{**e, **listed(self._planned.get(str(e.get("value") or "").lower(), {}))} for e in on_site]
+        return changed + [{"value": e["value"], **listed(e)} for k, e in self._planned.items() if k not in have]
 
     def event_type_schema(self, value: str, version: str = "v2"):
         planned = self._planned.get(str(value).lower())
-        if planned is None:
+        if planned is None or "schema" not in planned:
             return self._api.event_type_schema(value, version)
         schema = planned.get("schema")
         schema = schema.get("json", schema) if isinstance(schema, dict) else None
