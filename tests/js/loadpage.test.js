@@ -296,13 +296,11 @@ test('a plan with history by model shows where the observations go', () => {
   assert.match(h, /<tr><td>Base data model<\/td><td>0<\/td><td>0<\/td><td>1,200<\/td><td>6<\/td><\/tr>/);
   assert.match(h, /<tr><td>Herders<\/td><td>2,720<\/td><td>310<\/td><td>0<\/td><td>793<\/td><\/tr>/);
   assert.match(h, /<tr><td>Research <span class="tiny">not in this load<\/span><\/td><td><\/td><td><\/td><td><\/td><td>1,702<\/td><\/tr>/);
-  assert.doesNotMatch(h, /No event type/);
   assert.match(h, /41 patrols and 2 incidents have nothing left to load and are not created/);
 });
-test('observations with no event type get a row of their own, and a model without a name shows its identifier', () => {
-  const h = P.renderPlan({ ...routedPlan, routing: { ...ROUTING, without_route: 17, left_out_models: [], patrols_left_out: 0, incidents_left_out: 0,
+test('a model without a name shows its identifier, and nothing is said of patrols when none is left out', () => {
+  const h = P.renderPlan({ ...routedPlan, routing: { ...ROUTING, left_out_models: [], patrols_left_out: 0, incidents_left_out: 0,
     sets: [{ model: 'u<9', label: null, prefix: 'x', waypoint_model: 1, category: 2, base: 0, left_out: 0 }] } });
-  assert.match(h, /<tr><td>No event type in this load<\/td><td><\/td><td><\/td><td><\/td><td>17<\/td><\/tr>/);
   assert.match(h, /<td>u&lt;9<\/td>/);
   assert.doesNotMatch(h, /nothing left to load/);
 });

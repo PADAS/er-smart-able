@@ -610,7 +610,6 @@
     "routingBase": "As the base data model",
     "routingLeftOut": "Left out",
     "routingNotLoaded": "not in this load",
-    "routingNoType": "No event type in this load",
     "routingGone": "{{patrols}} patrols and {{incidents}} incidents have nothing left to load and are not created."
   },
   "retry": {
@@ -675,6 +674,7 @@
     "baseModel": "Base data model",
     "modelHint": "The base data model: event types for every category of the data model. A configurable model (the subset a SMART mobile form uses) makes only its categories and dropdown options active; others that older observations used are kept, inactive, so those observations still load. Each model you tick gets its own event types and its own event category.",
     "modelsNote": "The name beside a configurable model is its event type set. Conservation areas loaded with the same name share one set of event types and dropdown lists on the site.",
+    "baseNeeded": "History by model always loads the base data model: it takes the observations that no other ticked model has.",
     "history": "Record patrols and incidents against",
     "historyHint": "With one model, patrols and incidents are recorded with that model's event types. By model, each observation goes to the configurable model that recorded it; one that names no model goes to the only ticked model that has its category, or else to the base data model. The plan shows the result before anything is written.",
     "historyByModel": "The model each observation belongs to",
@@ -684,7 +684,6 @@
     "choiceAll": "All",
     "choiceNone": "None",
     "choiceLeftOut": "Not loaded: {{name}} ({{count}} observations).",
-    "choiceNoType": "{{count}} observations have no event type among the ticked models and are not loaded; tick the base data model to load them.",
     "choiceOldExport": "This export does not say which model recorded each observation, so each goes by its category alone.",
     "emptyPatrols": "Load patrols that have no observations ({{count}})",
     "noModel": "Tick at least one model to load.",
@@ -801,7 +800,7 @@
     "site_unreachable": "{{reason}}",
     "invalid_request": "The request was not valid.",
     "site_busy": "Wait for the load into this site to stop before replacing its token",
-    "history_invalid": "History can be recorded against one model, or by model when the load has a configurable model and patrols or incidents",
+    "history_invalid": "History can be recorded against one model, or by model when the load has the base data model, a configurable model, and patrols or incidents",
     "skip_categories_invalid": "The categories to leave out must be a list of category keys, and need history by model"
   }
 }

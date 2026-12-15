@@ -610,7 +610,6 @@
     "routingBase": "Kama moduli data ya msingi",
     "routingLeftOut": "Vilivyoachwa",
     "routingNotLoaded": "haimo katika uingizaji huu",
-    "routingNoType": "Hakuna aina ya matukio katika uingizaji huu",
     "routingGone": "Doria {{patrols}} na matukio huru {{incidents}} hayajabaki na cha kuingiza na hayaundwi."
   },
   "retry": {
@@ -675,6 +674,7 @@
     "baseModel": "Moduli data ya msingi",
     "modelHint": "Moduli data ya msingi: aina za matukio kwa kategoria zote za moduli data. Moduli inayosanidika (sehemu ndogo inayotumiwa na fomu ya simu ya SMART) inafanya kategoria na machaguo yake tu kuwa amilifu; nyingine zilizotumiwa na vielelezo vya zamani zinabaki, zikiwa si amilifu, ili vielelezo hivyo bado viweze kuingizwa. Kila moduli unayoiwekea alama inapata aina zake za matukio na kategoria yake ya matukio.",
     "modelsNote": "Jina lililo kando ya moduli inayosanidika ni la kundi lake la aina za matukio. Maeneo ya hifadhi yanayoingizwa kwa jina moja yanashiriki kundi moja la aina za matukio na orodha za machaguo kwenye tovuti.",
+    "baseNeeded": "Historia kwa moduli huingiza moduli data ya msingi kila mara: huchukua vielelezo ambavyo hakuna moduli nyingine iliyochaguliwa inayo.",
     "history": "Rekodi doria na matukio huru kwa",
     "historyHint": "Kwa moduli moja, doria na matukio huru hurekodiwa kwa aina za matukio za moduli hiyo. Kwa moduli, kila kielelezo huenda kwa moduli inayosanidika iliyokirekodi; kisichotaja moduli huenda kwa moduli pekee iliyochaguliwa yenye kategoria yake, la sivyo kwa moduli data ya msingi. Mpango huonyesha matokeo kabla ya chochote kuandikwa.",
     "historyByModel": "Moduli ambayo kila kielelezo ni chake",
@@ -684,7 +684,6 @@
     "choiceAll": "Zote",
     "choiceNone": "Hakuna",
     "choiceLeftOut": "Haiingizwi: {{name}} (vielelezo {{count}}).",
-    "choiceNoType": "Vielelezo {{count}} havina aina ya matukio kati ya moduli zilizochaguliwa na haviingizwi; chagua moduli data ya msingi ili kuviingiza.",
     "choiceOldExport": "Seti hii ya data haisemi ni moduli gani ilirekodi kila kielelezo, kwa hivyo kila kimoja hufuata kategoria yake pekee.",
     "emptyPatrols": "Ingiza doria zisizo na vielelezo ({{count}})",
     "noModel": "Weka alama kwenye angalau moduli moja ya kuingiza.",
@@ -801,7 +800,7 @@
     "site_unreachable": "{{reason}}",
     "invalid_request": "Ombi halikuwa sahihi.",
     "site_busy": "Subiri uingizaji kwenye tovuti hii usimame kabla ya kubadilisha tokeni yake",
-    "history_invalid": "Historia hurekodiwa kwa moduli moja, au kwa moduli pale uingizaji una moduli inayosanidika pamoja na doria au matukio huru",
+    "history_invalid": "Historia hurekodiwa kwa moduli moja, au kwa moduli pale uingizaji una moduli data ya msingi, moduli inayosanidika, pamoja na doria au matukio huru",
     "skip_categories_invalid": "Kategoria za kuacha lazima ziwe orodha ya funguo za kategoria, na zinahitaji historia kwa moduli"
   }
 }

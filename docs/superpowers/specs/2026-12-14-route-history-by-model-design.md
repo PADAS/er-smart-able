@@ -204,3 +204,13 @@ Not chosen:
 - The names and shapes of the new parameters, CLI option and report fields.
 - How the plan makes each set's planned event types visible to preflight.
 - Wording of findings, dialog text and help.
+
+## History by model always loads the base data model (added 2026-12-15)
+
+Decided after the reviews: in smart-able a load that routes history by model takes the base data model as its first model.
+
+- The dialog ticks and locks the base data model's box while "The model each observation belongs to" is the choice, and says why. Choosing one model to record against frees the box.
+- The server refuses `history: "by_model"` unless the load's first model is the base data model and it has a configurable model.
+- So every observation has an event type to go to: the case of an observation with no route does not arise in the app, and its note in the dialog and row in the plan's table are removed. A category on two ticked models always has the base data model to fall back to.
+- The cost: the site gets the base data model's event types and event category even when only some models' history is wanted. Unticking the base model's categories keeps their history out; the event types are still created.
+- er-smart-sync is unchanged: it keeps the general rule, and its warning for observations without a route, for use from the command line.

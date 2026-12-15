@@ -58,7 +58,7 @@ Uingizaji ukiwa na moduli inayosanidika pamoja na doria au matukio huru, **Rekod
 
 1. moduli inayosanidika iliyorekodi waypoint yake, pale moduli hiyo imechaguliwa na ina kategoria hiyo. SMART 8 hurekodi moduli; waypoints za zamani hazitaji yoyote.
 2. La sivyo, moduli pekee inayosanidika iliyochaguliwa yenye kategoria hiyo.
-3. La sivyo, moduli data ya msingi, ikiwa imechaguliwa.
+3. La sivyo, moduli data ya msingi. Historia kwa moduli huiingiza kila mara, ili kila kielelezo kiwe na aina ya matukio ya kwenda: kisanduku chake hubaki kimechaguliwa na kimefungwa maadamu hilo ndilo chaguo.
 
 Kategoria iliyo katika moduli mbili zinazosanidika zilizochaguliwa huenda kwa moduli data ya msingi, isipokuwa waypoint itaje mojawapo. Kielelezo ambacho waypoint yake inataja moduli isiyochaguliwa huachwa. Hakiendi kwa moduli nyingine.
 

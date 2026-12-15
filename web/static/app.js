@@ -680,11 +680,18 @@ async function loadDialog(d, caId, keep) {
     return name ? defaultSetCategory(name, p.label) : defaultEventCategory(areaOf().ca_id);
   };
   const modelsChanged = () => {
-    const on = ticked(), show = choosesHistory();
-    const route = canRoute();
+    const route = canRoute(), before = ticked();
     // by model is the choice to begin with wherever it can be made; a model that is no longer ticked hands the history on
     if (route && !histChosen) hist = BY_MODEL;
-    else if (!(route && hist === BY_MODEL) && !on.some(x => x.uuid === hist)) hist = route ? BY_MODEL : on.length ? on[0].uuid : null;
+    else if (!(route && hist === BY_MODEL) && !before.some(x => x.uuid === hist)) hist = route ? BY_MODEL : before.length ? before[0].uuid : null;
+    // history by model always loads the base data model, first: it takes what no other model has, so every
+    // observation has an event type to go to. Its box is ticked and locked while that is the choice.
+    const lock = route && hist === BY_MODEL && !model && $('#ldScope').value !== 'datamodel';
+    const base = rows.find(x => !x.uuid), baseBox = $('#ldModel' + rows.indexOf(base)), baseNote = $('#ldBaseNote');
+    if (lock) base.on = true;
+    if (baseBox) { if (lock) baseBox.checked = true; baseBox.disabled = lock; }
+    if (baseNote) { baseNote.hidden = !lock; baseNote.textContent = t('loadDialog.baseNeeded'); }
+    const on = ticked(), show = choosesHistory();
     $('#ldHistoryRow').hidden = !show;
     $('#ldHistory').innerHTML = (route ? '<option value="' + BY_MODEL + '"' + (hist === BY_MODEL ? ' selected' : '') + '>' + esc(t('loadDialog.historyByModel')) + '</option>' : '') +
       on.map(x => '<option value="' + esc(x.uuid) + '"' + (x.uuid === hist ? ' selected' : '') + '>' + esc(x.label) + '</option>').join('');
@@ -765,7 +772,7 @@ async function loadDialog(d, caId, keep) {
     $('#ldCategory').value = keep.ldCategory; lastDefault = defaultCategory(); }
   scopeAndModels(); $('#ldCa').onchange = () => { render(); scopeAndModels(); };
   if (!model) $('#ldScope').onchange = scopeAndModels;   // a model dataset's form has no "what to load"
-  $('#ldHistory').onchange = () => { hist = $('#ldHistory').value; histChosen = true; setCategory(defaultCategory()); renderChoice(); };
+  $('#ldHistory').onchange = () => { hist = $('#ldHistory').value; histChosen = true; modelsChanged(); };
   let prevSite = $('#ldSite').value;
   $('#ldSite').onchange = () => {
     if ($('#ldSite').value !== '__add__') { prevSite = $('#ldSite').value; return; }

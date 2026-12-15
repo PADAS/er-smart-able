@@ -581,8 +581,9 @@ def test_a_load_can_route_history_by_model_and_choose_what_to_load(client, launc
     assert o["history"] == "by_model" and o["skip_categories"] == ["water."] and o["patrols_without_observations"] is False
     assert [x.get("skip_categories") for x in o["more_models"]] == [["boma.", "den."], []]
     store.update_load(r.json()["id"], status="done")
-    # one configurable model alone: its own history and no other
-    r = post(history="by_model", configurable_model="abc")
+    # what is not said is the whole of it
+    one = [{"configurable_model": "abc"}]
+    r = post(history="by_model", more_models=one)
     assert r.status_code == 201, r.text
     o = r.json()["options"]
     assert o["history"] == "by_model" and o["skip_categories"] == [] and o["patrols_without_observations"] is True
@@ -595,14 +596,18 @@ def test_a_load_can_route_history_by_model_and_choose_what_to_load(client, launc
             (dict(history="by_category", configurable_model="abc"), "history_invalid"),
             (dict(history=True, configurable_model="abc"), "history_invalid"),
             (dict(history="by_model"), "history_invalid"),   # the whole data model alone: nothing to route between
-            (dict(history="by_model", configurable_model="abc", scope="datamodel"), "history_invalid"),
+            # the base data model is the load's first model: it takes what no other model has
+            (dict(history="by_model", configurable_model="abc"), "history_invalid"),
+            (dict(history="by_model", configurable_model="abc", more_models=[{"configurable_model": "def"}]), "history_invalid"),
+            (dict(history="by_model", configurable_model="abc", more_models=[{"configurable_model": None}]), "history_invalid"),
+            (dict(history="by_model", more_models=one, scope="datamodel"), "history_invalid"),
             (dict(configurable_model="abc", skip_categories=["water."]), "history_invalid"),
             (dict(configurable_model="abc", patrols_without_observations=False), "history_invalid"),
             (dict(configurable_model="abc", more_models=[{"configurable_model": "def", "skip_categories": ["x."]}]), "history_invalid"),
-            (dict(history="by_model", configurable_model="abc", skip_categories="water."), "skip_categories_invalid"),
-            (dict(history="by_model", configurable_model="abc", skip_categories=[7]), "skip_categories_invalid"),
-            (dict(history="by_model", configurable_model="abc", skip_categories=[""]), "skip_categories_invalid"),
-            (dict(history="by_model", configurable_model="abc", more_models=[{"configurable_model": "def", "skip_categories": {}}]), "skip_categories_invalid"),
-            (dict(history="by_model", configurable_model="abc", patrols_without_observations="no"), "history_invalid")):
+            (dict(history="by_model", more_models=one, skip_categories="water."), "skip_categories_invalid"),
+            (dict(history="by_model", more_models=one, skip_categories=[7]), "skip_categories_invalid"),
+            (dict(history="by_model", more_models=one, skip_categories=[""]), "skip_categories_invalid"),
+            (dict(history="by_model", more_models=[{"configurable_model": "def", "skip_categories": {}}]), "skip_categories_invalid"),
+            (dict(history="by_model", more_models=one, patrols_without_observations="no"), "history_invalid")):
         r = post(**options)
         assert r.status_code == 400 and r.json()["code"] == code, (options, r.text)

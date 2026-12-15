@@ -58,7 +58,7 @@ Lorsqu'un chargement comporte un modèle configurable et des patrouilles ou des 
 
 1. le modèle configurable qui a enregistré son waypoint, lorsque ce modèle est coché et possède la catégorie. SMART 8 enregistre le modèle ; les waypoints plus anciens n'en nomment aucun.
 2. Sinon, le seul modèle configurable coché qui possède la catégorie.
-3. Sinon, le modèle de données de base, lorsqu'il est coché.
+3. Sinon, le modèle de données de base. L'historique par modèle le charge toujours, de sorte que chaque observation a un type d'événement où aller : sa case reste cochée et verrouillée tant que ce choix est fait.
 
 Une catégorie que possèdent deux modèles configurables cochés va au modèle de données de base, sauf si le waypoint nomme l'un d'eux. Une observation dont le waypoint nomme un modèle qui n'est pas coché est laissée de côté. Elle ne va pas à un autre modèle.
 

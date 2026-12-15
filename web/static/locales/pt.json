@@ -610,7 +610,6 @@
     "routingBase": "Como modelo de dados base",
     "routingLeftOut": "Deixadas de fora",
     "routingNotLoaded": "não está nesta carga",
-    "routingNoType": "Sem tipo de evento nesta carga",
     "routingGone": "{{patrols}} patrulhas e {{incidents}} incidentes não têm nada para carregar e não são criados."
   },
   "retry": {
@@ -675,6 +674,7 @@
     "baseModel": "Modelo de dados base",
     "modelHint": "O modelo de dados base: tipos de evento para todas as categorias do modelo de dados. Um modelo configurável (o subconjunto que um formulário móvel do SMART usa) deixa ativas só as suas categorias e opções de lista; as outras, usadas por observações mais antigas, são mantidas, inativas, para que essas observações ainda sejam carregadas. Cada modelo que você marcar recebe seus próprios tipos de evento e sua própria categoria de eventos.",
     "modelsNote": "O nome ao lado de um modelo configurável é o seu grupo de tipos de evento. As áreas de conservação carregadas com o mesmo nome compartilham um só grupo de tipos de evento e de listas de opções no site.",
+    "baseNeeded": "O histórico por modelo carrega sempre o modelo de dados base: ele recebe as observações que nenhum outro modelo marcado tem.",
     "history": "Registrar patrulhas e incidentes com",
     "historyHint": "Com um modelo, as patrulhas e os incidentes são registrados com os tipos de evento desse modelo. Por modelo, cada observação vai para o modelo configurável que a registrou; a que não indica nenhum modelo vai para o único modelo marcado que tem a sua categoria ou, caso contrário, para o modelo de dados base. O plano mostra o resultado antes de qualquer escrita.",
     "historyByModel": "O modelo a que cada observação pertence",
@@ -684,7 +684,6 @@
     "choiceAll": "Todas",
     "choiceNone": "Nenhuma",
     "choiceLeftOut": "Não carregado: {{name}} ({{count}} observações).",
-    "choiceNoType": "{{count}} observações não têm tipo de evento entre os modelos marcados e não são carregadas; marque o modelo de dados base para as carregar.",
     "choiceOldExport": "Esta exportação não indica que modelo registrou cada observação, pelo que cada uma segue apenas a sua categoria.",
     "emptyPatrols": "Carregar as patrulhas sem observações ({{count}})",
     "noModel": "Marque pelo menos um modelo para carregar.",
@@ -801,7 +800,7 @@
     "site_unreachable": "{{reason}}",
     "invalid_request": "A solicitação não era válida.",
     "site_busy": "Aguarde a carga neste site parar antes de substituir o token",
-    "history_invalid": "O histórico é registrado com um modelo, ou por modelo quando a carga tem um modelo configurável e patrulhas ou incidentes",
+    "history_invalid": "O histórico é registrado com um modelo, ou por modelo quando a carga tem o modelo de dados base, um modelo configurável e patrulhas ou incidentes",
     "skip_categories_invalid": "As categorias a deixar de fora têm de ser uma lista de chaves de categoria e exigem o histórico por modelo"
   }
 }

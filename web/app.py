@@ -691,8 +691,10 @@ def create_load(id: str, req: LoadCreate, user=Depends(current_user)):
     keeps_empty = req.options.get("patrols_without_observations")
     if not by_model and (any(x.get("skip_categories") is not None for x in choices) or keeps_empty is not None):
         raise ApiError(400, "history_invalid", "Choosing what history to load needs history routed by model")
-    if by_model and (scope == "datamodel" or model_only or not (cm or any(x.get("configurable_model") for x in more))):
-        raise ApiError(400, "history_invalid", "History can be routed by model only when the load takes a configurable model and loads history")
+    # the base data model is the load's first model: it takes what no other model has, so every observation has an
+    # event type to go to
+    if by_model and (scope == "datamodel" or model_only or cm or not any(x.get("configurable_model") for x in more)):
+        raise ApiError(400, "history_invalid", "History can be routed by model only when the load takes the base data model first, a configurable model, and history")
     if keeps_empty is not None and not isinstance(keeps_empty, bool):
         raise ApiError(400, "history_invalid", "Whether to load patrols with no observations is yes or no")
 

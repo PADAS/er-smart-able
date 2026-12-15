@@ -58,7 +58,7 @@ When a load has a configurable model and patrols or incidents, **Record patrols 
 
 1. the configurable model that recorded its waypoint, when that model is ticked and has the category. SMART 8 records the model; older waypoints name none.
 2. Otherwise, the only ticked configurable model that has the category.
-3. Otherwise, the base data model, when it is ticked.
+3. Otherwise, the base data model. History by model always loads it, so every observation has an event type to go to: its box is ticked and locked while that is the choice.
 
 A category that two ticked configurable models have goes to the base data model, unless the waypoint names one of them. An observation whose waypoint names a model that is not ticked is left out. It does not go to another model.
 

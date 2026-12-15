@@ -436,3 +436,25 @@ test('the history choice survives the add-a-site detour', async () => {
   assert.deepEqual(o.more_models, [{ configurable_model: 'u1', event_type_set: 'Patrol', skip_categories: ['a.'] }]);
   assert.equal(o.patrols_without_observations, false);
 });
+test('history by model always loads the base data model: its box is ticked and locked, and choosing one model frees it', async () => {
+  const { ctx, dom, calls } = boot();
+  await ctx.loadDialog(routed, 'ALPHA');
+  assert.equal(dom.querySelector('#ldModel0').disabled, false); assert.equal(dom.querySelector('#ldBaseNote').hidden, true);
+  tick(dom, '#ldModel1', true);
+  assert.equal(dom.querySelector('#ldModel0').checked, true); assert.equal(dom.querySelector('#ldModel0').disabled, true);
+  assert.equal(dom.querySelector('#ldBaseNote').hidden, false);
+  assert.match(dom.querySelector('#ldBaseNote').textContent, /always loads the base data model/);
+  // recorded against one model: the base data model is the reader's to untick again
+  dom.querySelector('#ldHistory').value = 'u1'; dom.querySelector('#ldHistory').onchange();
+  assert.equal(dom.querySelector('#ldModel0').disabled, false); assert.equal(dom.querySelector('#ldBaseNote').hidden, true);
+  tick(dom, '#ldModel0', false);
+  assert.equal(dom.querySelector('#ldHistoryRow').hidden, false, 'by model is still on offer');
+  // back to by model: the base data model comes back, first of the load
+  dom.querySelector('#ldHistory').value = '__by_model__'; dom.querySelector('#ldHistory').onchange();
+  assert.equal(dom.querySelector('#ldModel0').checked, true); assert.equal(dom.querySelector('#ldModel0').disabled, true);
+  assert.equal(dom.querySelector('#ldChoiceSum0').textContent, 'Base data model: 2 of 2 categories, 7 observations');
+  await dom.querySelector('#ldForm').onsubmit(submitEvent());
+  const o = calls.find(c => c.method === 'POST').body.options;
+  assert.equal(o.history, 'by_model'); assert.equal(o.configurable_model, null);
+  assert.deepEqual(o.more_models.map(x => x.configurable_model), ['u1']);
+});

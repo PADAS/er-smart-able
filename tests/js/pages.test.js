@@ -21,12 +21,12 @@ test('history by model: an observation goes to its own model, else the only tick
   assert.deepEqual({ ...all.models[''] }, { 'b.': 4, 'd.': 6 });
   assert.deepEqual({ ...all.leftOut }, {}); assert.equal(all.noType, 0);
 });
-test('history by model: a model that is not ticked keeps its observations out, and without the base some have no event type', () => {
+test('history by model: a model that is not ticked keeps its observations out', () => {
   const P = load();
   const one = P.historyPlan(HIST, ['aaaa11']);
   assert.deepEqual({ ...one.models.aaaa11 }, { 'a.': 20, 'b.': 7 });   // b. is now on one ticked model only
   assert.deepEqual({ ...one.leftOut }, { bbbb22: 2 });
   assert.equal(one.noType, 7);   // c. and d.
-  assert.match(P.historyNotes(HIST, one, [{ uuid: 'bbbb22', label: 'Rangers East' }, { uuid: '', label: 'Base data model' }]), /^Not loaded: Rangers East \(2 observations\)\. 7 observations have no event type/);
+  assert.match(P.historyNotes(HIST, one, [{ uuid: 'bbbb22', label: 'Rangers East' }, { uuid: '', label: 'Base data model' }]), /^Not loaded: Rangers East \(2 observations\)\.$/);
   assert.match(P.historyNotes({ ...HIST, waypoint_models: false }, P.historyPlan(HIST, ['', 'aaaa11', 'bbbb22']), []), /^This export does not say which model/);
 });

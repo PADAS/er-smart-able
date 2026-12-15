@@ -342,11 +342,11 @@ function historyPlan(history, tickedUuids) {
 }
 
 // What a load by model leaves behind, as plain text: the history of each model that is not ticked (`unticked`:
-// rows with uuid and label), the observations no ticked model has an event type for, and an export too old to say.
+// rows with uuid and label), and an export too old to say. (The base data model is always in such a load, so every
+// observation has an event type to go to.)
 function historyNotes(history, plan, unticked) {
   var lines = unticked.filter(function (x) { return plan.leftOut[modelKey(x.uuid)]; })
     .map(function (x) { return t('loadDialog.choiceLeftOut', { name: x.label, count: fmtNum(plan.leftOut[modelKey(x.uuid)]) }); });
-  if (plan.noType) lines.push(t('loadDialog.choiceNoType', { count: fmtNum(plan.noType) }));
   if (!history.waypoint_models) lines.push(t('loadDialog.choiceOldExport'));
   return lines.join(' ');
 }
@@ -369,7 +369,7 @@ function loadFormBody(d, sites) {
     // configurable model the name of its event type set. The dialog fills ldModelList (app.js).
     '<fieldset id="ldModels" class="wide ld-more" aria-describedby="ldCmHint"><legend><span class="field-head">' + T('loadDialog.models') +
       hintButton('loadDialog.models', 'ldCmHint', 'load-sets') + '</span></legend>' +
-      '<div id="ldModelList"></div><p class="tiny">' + T('loadDialog.modelsNote') + '</p></fieldset>' +
+      '<div id="ldModelList"></div><p class="tiny" id="ldBaseNote" hidden></p><p class="tiny">' + T('loadDialog.modelsNote') + '</p></fieldset>' +
     hint('ldCmHint', T('loadDialog.modelHint')) +
     (langHint ? '<p id="ldLangHint" class="tiny wide">' + T('loadDialog.modelLanguageHint') + '</p>' : '') +
     // which of several ticked models the patrols and incidents are recorded against: only a load that has both to choose
@@ -814,7 +814,7 @@ function renderPlan(plan, modelOnly) {
       '</th><th>' + T('plan.routingBase') + '</th><th>' + T('plan.routingLeftOut') + '</th></tr></thead><tbody>' +
       r.sets.map(x => '<tr><td>' + (x.model ? esc(x.label || x.model) : T('plan.baseModel')) + '</td>' + n(x.waypoint_model) + n(x.category) + n(x.base) + n(x.left_out) + '</tr>').join('') +
       (r.left_out_models || []).map(x => only(esc(x.label || x.model) + ' <span class="tiny">' + T('plan.routingNotLoaded') + '</span>', x.observations)).join('') +
-      (r.without_route ? only(T('plan.routingNoType'), r.without_route) : '') + '</tbody></table>' +
+      '</tbody></table>' +
       (gone ? '<span class="tiny">' + T('plan.routingGone', { patrols: fmtNum(r.patrols_left_out || 0), incidents: fmtNum(r.incidents_left_out || 0) }) + '</span>' : '') + '</div>';
   };
   return eventTypes + group(T('plan.patrolTypes'), plan.patrol_types) +

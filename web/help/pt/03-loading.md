@@ -58,7 +58,7 @@ Quando uma carga tem um modelo configurável e patrulhas ou incidentes, **Regist
 
 1. o modelo configurável que registrou o seu waypoint, quando esse modelo está marcado e tem a categoria. O SMART 8 registra o modelo; os waypoints mais antigos não indicam nenhum.
 2. Caso contrário, o único modelo configurável marcado que tem a categoria.
-3. Caso contrário, o modelo de dados base, quando está marcado.
+3. Caso contrário, o modelo de dados base. O histórico por modelo carrega-o sempre, de modo que cada observação tem um tipo de evento para onde ir: a sua caixa fica marcada e bloqueada enquanto essa for a opção.
 
 Uma categoria que dois modelos configuráveis marcados têm vai para o modelo de dados base, a menos que o waypoint indique um deles. Uma observação cujo waypoint indica um modelo que não está marcado fica de fora. Não vai para outro modelo.
 
