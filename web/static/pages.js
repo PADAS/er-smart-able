@@ -729,7 +729,10 @@ function importSummary(l, live) {
     const rate = written / mins;
     s += ' · ' + T('progress.rate', { rate: rate.toFixed(1) });
     if (at.done < at.total) {
-      const left = fmtDur((at.total - at.done) / rate * 60);
+      // tracks go by points, not patrols: a few patrols can hold most of an export's points, and counted by
+      // patrols their hours would be laid on every patrol still to come
+      const byPoints = p.phase === 'tracks' && p.points_total > 0 && p.points_done > 0;
+      const left = fmtDur(byPoints ? (p.points_total - p.points_done) / (p.points_done / mins) * 60 : (at.total - at.done) / rate * 60);
       // more follows the patrols' events (incidents, tracks) and the incidents (tracks, where there are patrols)
       const more = p.phase === 'events' || (inPhase && p.patrols_total);
       s += ' · ' + (more ? T('progress.leftPhase', { dur: left }) : T('progress.left', { dur: left }));

@@ -452,6 +452,8 @@ class Runner:
                 if phase:
                     live.update(phase=phase, phase_started_at=current["started_at"],
                                 phase_skipped=p.get("phase_skipped", 0))
+                if p.get("points_total") is not None:   # the tracks phase: its work goes by track points, which the time left is told from
+                    live.update(points_total=p["points_total"], points_done=p.get("points_done", 0))
                 if incidents:
                     live["incidents_total"] = len(incidents)
                 if phase == "incidents":   # done and failed then count incidents, of this many
