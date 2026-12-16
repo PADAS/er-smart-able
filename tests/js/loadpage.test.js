@@ -189,6 +189,17 @@ test('while incidents are written the bar and the line count incidents', () => {
   assert.match(h, /50\.0 per minute/); assert.match(h, /left in this phase, then the rest/, 'the tracks follow');
   assert.doesNotMatch(h, /500 of 5 patrols/);
 });
+test('the time left in the tracks phase goes by track points, not patrols', () => {
+  // 50 of 1,000 patrols in 10 minutes reads as over 3 hours left; they held half the points, so it is 10 minutes
+  const P2 = load(); P2.now = () => Date.parse('2026-11-13T10:10:00+00:00');
+  const progress = { done: 50, failed: 0, patrols_total: 1000, skipped: 0, phase: 'tracks', phase_started_at: '2026-11-13T10:00:00+00:00', phase_skipped: 0 };
+  const l = { ...base, mode: 'run', status: 'running', held: true, stages: imp, progress: { ...progress, points_total: 1000000, points_done: 500000 } };
+  const h = P2.renderLoadPage(l, true);
+  assert.match(h, /Tracks: 50 of 1,000 patrols/); assert.match(h, /about 10 min 0 s left/); assert.doesNotMatch(h, /about 3 h/);
+  assert.match(P2.renderLoadPage({ ...l, progress }, true), /about 3 h 10 min left/, 'a load whose library reports no points keeps the patrol estimate');
+  // no point written yet (the first patrols had no track): nothing to work a rate out from, so the patrols again
+  assert.match(P2.renderLoadPage({ ...l, progress: { ...progress, points_total: 1000000, points_done: 0 } }, true), /about 3 h 10 min left/);
+});
 test('a finished load says its incidents beside its patrols', () => {
   const l = { ...base, mode: 'run', status: 'done', progress: { done: 5, patrols_total: 5, failed: 0, skipped: 0, incidents_total: 2507, incidents_done: 2507, incidents_failed: 3 },
     stages: { import: { status: 'done', started_at: '2026-11-13T10:00:00+00:00', finished_at: '2026-11-13T11:00:00+00:00', metrics: { imported: 5, failed: 0, skipped: 0, events_written: 2732 } } } };

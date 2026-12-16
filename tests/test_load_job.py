@@ -35,6 +35,7 @@ class FakeMigration:
         self.raise_in = raise_in
         self.done = set()
         self.phase_skipped = {}   # phase -> the count reported with its last patrol
+        self.points = 0   # track points per patrol, as a library that reports them does in the tracks phase
         self.built_with = None    # the keyword arguments the job's factory passed, when built through build()
 
     def build(self, **kw):
@@ -108,7 +109,9 @@ class FakeMigration:
         self._call("import_patrols")
         imported = []
         for phase in ("events", "tracks"):
-            progress({"phase": phase, "total": len(PATROLS), "done": 0, "failed": 0, "already_imported": 0, "phase_skipped": 0})
+            pts = {"points_total": self.points * len(PATROLS)} if self.points and phase == "tracks" else {}
+            progress({"phase": phase, "total": len(PATROLS), "done": 0, "failed": 0, "already_imported": 0, "phase_skipped": 0,
+                      **pts, **({"points_done": 0} if pts else {})})
             for i, p in enumerate(PATROLS):
                 if stop.is_set():
                     return {"imported": imported, "failed": dict(self.failed), "stopped_early": True, "counts": dict(self.import_counts)}
@@ -118,7 +121,8 @@ class FakeMigration:
                     imported.append(p["uuid"]); self.done.add(p["uuid"])
                 progress({"phase": phase, "total": len(PATROLS), "done": i + 1,
                           "failed": sum(1 for u in self.failed if u in [q["uuid"] for q in PATROLS[:i + 1]]), "already_imported": 0,
-                          "phase_skipped": self.phase_skipped.get(phase, 0) if i + 1 >= len(PATROLS) else 0})
+                          "phase_skipped": self.phase_skipped.get(phase, 0) if i + 1 >= len(PATROLS) else 0,
+                          **pts, **({"points_done": self.points * (i + 1)} if pts else {})})
         return {"imported": imported, "failed": dict(self.failed), "stopped_early": False, "counts": dict(self.import_counts)}
 
 
@@ -713,6 +717,24 @@ def test_load_workers_reach_the_migration(env):
     assert seen["workers"] == 1
     _, _, seen = _run(env, "run", FakeMigration(), "queued", env_vars={"LOAD_WORKERS": "3"})
     assert seen["workers"] == 3
+
+
+def test_live_progress_carries_the_track_points_of_the_tracks_phase(env, monkeypatch):
+    calls = _updates(env, monkeypatch)
+    m = FakeMigration()
+    m.points = 100
+    _run(env, "run", m, "queued")
+    live = [c["progress"] for c in calls if c.get("progress") and c["progress"].get("phase")]
+    tracks = [p for p in live if p["phase"] == "tracks"]
+    assert tracks[0]["points_total"] == 100 * len(PATROLS) and tracks[0]["points_done"] == 0
+    assert tracks[-1]["points_done"] == 100 * len(PATROLS)
+    assert all("points_total" not in p for p in live if p["phase"] == "events")
+
+
+def test_live_progress_has_no_track_points_from_a_library_that_reports_none(env, monkeypatch):
+    calls = _updates(env, monkeypatch)
+    _run(env, "run", FakeMigration(), "queued")
+    assert all("points_total" not in c["progress"] and "points_done" not in c["progress"] for c in calls if c.get("progress"))
 
 
 def test_live_progress_carries_the_phase_skipped_count(env, monkeypatch):
